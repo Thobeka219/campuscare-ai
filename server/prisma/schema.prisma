@@ -1,0 +1,151 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  ADMIN
+}
+
+enum Category {
+  ACADEMIC
+  FINANCIAL
+  MENTAL_WELLNESS
+  DISABILITY
+  ACCOMMODATION
+  FOOD_INSECURITY
+  CAREER_WIL
+  REGISTRATION
+  TECH_LMS
+  SAFETY_HARASSMENT
+  OTHER
+}
+
+enum Urgency {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum RequestStatus {
+  COMPLETED
+  NEEDS_REVIEW
+  REVIEWED
+}
+
+enum ContactMethod {
+  EMAIL
+  PHONE
+  IN_PERSON
+}
+
+model User {
+  id            String           @id @default(cuid())
+  studentNumber String           @unique
+  name          String
+  email         String?
+  campus        String
+  programme     String
+  role          Role             @default(STUDENT)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  requests      SupportRequest[]
+
+  @@map("users")
+}
+
+model SupportService {
+  id              String                  @id @default(cuid())
+  name            String
+  category        Category
+  description     String
+  contactEmail    String
+  phone           String
+  location        String
+  url             String?
+  hours           String
+  isActive        Boolean                 @default(true)
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+  recommendations RecommendationService[]
+
+  @@index([category, isActive])
+  @@map("support_services")
+}
+
+model SupportRequest {
+  id               String          @id @default(cuid())
+  user             User            @relation(fields: [userId], references: [id])
+  userId           String
+  concernText      String
+  selectedCategory Category?
+  studentUrgency   Urgency
+  preferredContact ContactMethod
+  categories       Category[]
+  urgency          Urgency
+  emergencyFlagged Boolean         @default(false)
+  status           RequestStatus   @default(COMPLETED)
+  createdAt        DateTime        @default(now())
+  recommendation   Recommendation?
+  feedback         Feedback?
+
+  @@index([userId, createdAt])
+  @@index([status])
+  @@map("support_requests")
+}
+
+model Recommendation {
+  id        String                  @id @default(cuid())
+  request   SupportRequest          @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  requestId String                  @unique
+  summary   String
+  nextSteps String[]
+  source    String                  @default("deterministic-v1")
+  createdAt DateTime                @default(now())
+  services  RecommendationService[]
+
+  @@map("recommendations")
+}
+
+model RecommendationService {
+  id               String         @id @default(cuid())
+  recommendation   Recommendation @relation(fields: [recommendationId], references: [id], onDelete: Cascade)
+  recommendationId String
+  service          SupportService @relation(fields: [serviceId], references: [id])
+  serviceId        String
+  reason           String
+  rank             Int
+
+  @@unique([recommendationId, serviceId])
+  @@map("recommendation_services")
+}
+
+model Feedback {
+  id         String         @id @default(cuid())
+  request    SupportRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  requestId  String         @unique
+  rating     Int
+  wasHelpful Boolean
+  comment    String?
+  createdAt  DateTime       @default(now())
+
+  @@map("feedback")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  action    String
+  entity    String
+  entityId  String?
+  detail    Json?
+  createdAt DateTime @default(now())
+
+  @@index([entity, createdAt])
+  @@map("audit_logs")
+}

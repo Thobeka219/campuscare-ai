@@ -1,0 +1,140 @@
+# CampusCare AI — Backend
+
+Express + TypeScript + Prisma + PostgreSQL API for the CampusCare AI Student Wellness and Support Agent. This phase implements the full non-AI pipeline: validation, a deterministic emergency keyword check, keyword-based classification, database-grounded referrals, persistence and the admin dashboard. The `classification.service.ts` module is the seam where OpenAI calls are added in the next phase.
+
+All seed data is fictional demonstration data — `.example` domains and non-dialable phone numbers, labelled as such in every service description.
+
+## Architecture
+
+```
+route → controller → service → Prisma → PostgreSQL
+```
+
+- `src/routes` — endpoint wiring, per-route rate limits, body validation
+- `src/controllers` — thin HTTP handlers (parse params/query, call service, shape response)
+- `src/services` — business logic: classification, referrals, persistence, audit, admin stats
+- `src/safety` — deterministic emergency keyword check (runs before everything else)
+- `src/middleware` — logging, validation, rate limiting, central error handler
+- `src/schemas` — Zod schemas for every request body/params/query
+- `prisma/` — schema (User, SupportService, SupportRequest, Recommendation, Feedback, AuditLog) and seed
+
+## Setup
+
+Requirements: Node 20+, PostgreSQL 14+.
+
+```bash
+cd server
+npm install
+
+# 1. Create a database, e.g.:
+#    createdb campuscare
+
+# 2. Configure environment (never commit .env)
+cp .env.example .env
+#    → edit DATABASE_URL
+
+# 3. Create tables and generate the Prisma client
+npx prisma migrate dev --name init
+
+# 4. Seed demonstration data (17 fictional services + demo admin)
+npm run db:seed
+
+# 5. Run
+npm run dev          # development with reload (http://localhost:4000)
+npm run build && npm start   # production
+```
+
+Other scripts: `npm run typecheck`, `npm run prisma:studio` (DB browser), `npm run prisma:deploy` (production migrations).
+
+## API
+
+Base URL: `http://localhost:4000/api`. All responses are structured:
+
+```json
+{ "success": true,  "data": { } }
+{ "success": false, "error": { "code": "…", "message": "…", "details": { } } }
+```
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/health` | Health + DB connectivity check |
+| GET | `/services` | List active services (`?category=`, `?search=`, `?includeInactive=true`) |
+| GET | `/services/:id` | Get one service |
+| POST | `/services` | Create a service |
+| PUT | `/services/:id` | Update a service |
+| DELETE | `/services/:id` | Deactivate a service (soft delete) |
+| POST | `/support-requests` | Submit a concern → classification + recommendation (rate-limited 5/15 min) |
+| GET | `/support-requests/:id` | Request with recommendation, services and feedback |
+| GET | `/users/:userId/support-requests` | Paginated history (`?page=`, `?pageSize=`) |
+| POST | `/support-requests/:id/feedback` | One-time feedback for a request |
+| GET | `/admin/dashboard` | Totals, urgency/category breakdowns, feedback averages, recent requests |
+
+## Example requests
+
+```bash
+# Health
+curl http://localhost:4000/api/health
+
+# List mental wellness services
+curl "http://localhost:4000/api/services?category=MENTAL_WELLNESS"
+
+# Create a service
+curl -X POST http://localhost:4000/api/services \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Peer Mentoring Programme",
+    "category": "ACADEMIC",
+    "description": "Senior students mentor first-years through their first semester. [Fictional demonstration service.]",
+    "contactEmail": "mentoring@campuscare-demo.example",
+    "phone": "010 000 0103",
+    "location": "Student Centre, Level 2, Main Campus",
+    "hours": "Mon-Fri 09:00-15:00"
+  }'
+
+# Submit a support request (the core workflow)
+curl -X POST http://localhost:4000/api/support-requests \
+  -H "Content-Type: application/json" \
+  -d '{
+    "studentName": "Naledi Mokoena",
+    "studentNumber": "22103456",
+    "campus": "Main Campus",
+    "programme": "BSc Computer Science",
+    "concernText": "My funding allowance has not been paid for two months and I am skipping meals to make my money last.",
+    "studentUrgency": "HIGH",
+    "preferredContact": "PHONE",
+    "consent": true
+  }'
+# → returns the request with categories, urgency, status and a
+#   recommendation grounded in seeded services. Note the "user.id" and
+#   request "id" in the response for the next two calls.
+
+# Request detail
+curl http://localhost:4000/api/support-requests/REQUEST_ID
+
+# A user's history
+curl "http://localhost:4000/api/users/USER_ID/support-requests?page=1&pageSize=10"
+
+# Feedback
+curl -X POST http://localhost:4000/api/support-requests/REQUEST_ID/feedback \
+  -H "Content-Type: application/json" \
+  -d '{ "rating": 5, "wasHelpful": true, "comment": "Pointed me to the right office." }'
+
+# Admin dashboard
+curl http://localhost:4000/api/admin/dashboard
+```
+
+## Safety & security notes
+
+- The emergency keyword check (`src/safety/emergency.ts`) runs before any classification and forces `CRITICAL` urgency + `NEEDS_REVIEW` status; nothing downstream can lower it.
+- Recommendations only ever reference service IDs retrieved from the database.
+- Helmet, configured CORS allowlist (`CORS_ORIGIN`, comma-separated), JSON body limit (50 kB), global rate limit (100/15 min) plus a strict submission limit (5/15 min).
+- Central error handler: Zod issues become 400s with field details; unexpected errors return a generic message in production — stack traces are never exposed there.
+- Structured JSON request logging with duration and status.
+- Every significant mutation writes an `AuditLog` row.
+- Secrets live only in `.env` (gitignored); `.env.example` documents the required variables.
+
+## Not in this phase
+
+- OpenAI classification/generation (the deterministic pipeline in `classification.service.ts` is the drop-in point and remains as the fallback).
+- Authentication/authorisation for admin routes.
+- Frontend integration.
