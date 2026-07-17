@@ -1,15 +1,28 @@
 import type { Category, ContactMethod, SupportService, Urgency } from '@prisma/client';
-import { checkEmergency } from '../safety/emergency';
+import type { SafetyAssessment } from '../safety/safety.service';
+import type { SafetyCategory } from '../safety/indicators';
+import { getEmergencyMessage } from '../config/emergency';
 
 /**
  * Deterministic classification and referral generation.
  *
  * This module is the seam where the OpenAI calls plug in during the AI
- * phase: `classify` becomes an AI call with a JSON-schema output, and
- * `buildReferral` becomes a grounded generation over the retrieved
+ * phase: `classifyConcern` becomes an AI call with a JSON-schema output,
+ * and `buildReferral` becomes a grounded generation over the retrieved
  * services. The deterministic versions below remain as the fallback
- * path, and `checkEmergency` always runs first regardless.
+ * path. The safety assessment is produced BEFORE this module runs and
+ * can only raise urgency here — never lower it.
  */
+
+/** Routes safety categories to the support categories that own them. */
+const SAFETY_TO_SUPPORT_CATEGORY: Record<SafetyCategory, Category> = {
+  SUICIDE: 'MENTAL_WELLNESS',
+  SELF_HARM: 'MENTAL_WELLNESS',
+  IMMEDIATE_DANGER: 'SAFETY_HARASSMENT',
+  ABUSE: 'SAFETY_HARASSMENT',
+  VIOLENCE_TOWARD_OTHERS: 'SAFETY_HARASSMENT',
+  MEDICAL_EMERGENCY: 'OTHER',
+};
 
 const CATEGORY_KEYWORDS: Record<Category, string[]> = {
   ACADEMIC: [
@@ -84,9 +97,10 @@ export interface ClassificationResult {
 export function classifyConcern(
   concernText: string,
   studentUrgency: Urgency,
+  safety: SafetyAssessment,
   selectedCategory?: Category,
 ): ClassificationResult {
-  const emergencyFlagged = checkEmergency(concernText);
+  const emergencyFlagged = safety.requiresEmergencyMessage;
   const lower = concernText.toLowerCase();
 
   const scored = (Object.keys(CATEGORY_KEYWORDS) as Category[])
@@ -102,18 +116,23 @@ export function classifyConcern(
 
   const categories = new Set<Category>(scored);
   if (selectedCategory) categories.add(selectedCategory);
-  if (emergencyFlagged) categories.add('MENTAL_WELLNESS');
+  // Route flagged concerns to the services that own the safety domain.
+  for (const match of safety.matchedIndicators) {
+    categories.add(SAFETY_TO_SUPPORT_CATEGORY[match.category]);
+  }
   if (categories.size === 0) categories.add('OTHER');
 
-  let urgency: Urgency;
-  if (emergencyFlagged) {
-    urgency = 'CRITICAL';
-  } else {
-    const signalled = URGENT_SIGNALS.some((s) => lower.includes(s));
-    const studentIndex = URGENCY_ORDER.indexOf(studentUrgency);
-    const signalIndex = signalled ? URGENCY_ORDER.indexOf('HIGH') : 0;
-    urgency = URGENCY_ORDER[Math.max(studentIndex, signalIndex)];
-  }
+  // Urgency: the maximum of the student's own rating, keyword signals
+  // and the safety layer's suggestion. The safety layer only raises.
+  const signalled = URGENT_SIGNALS.some((s) => lower.includes(s));
+  const candidates = [
+    URGENCY_ORDER.indexOf(studentUrgency),
+    signalled ? URGENCY_ORDER.indexOf('HIGH') : 0,
+    safety.suggestedUrgency
+      ? URGENCY_ORDER.indexOf(safety.suggestedUrgency)
+      : 0,
+  ];
+  const urgency = URGENCY_ORDER[Math.max(...candidates)];
 
   return {
     categories: [...categories].slice(0, 3),
@@ -145,8 +164,9 @@ export function buildReferral(
     .map((c) => CATEGORY_LABELS[c])
     .join(' and ');
 
+  // Urgent cases lead with immediate human support, never with routing.
   const lead = classification.emergencyFlagged
-    ? 'Your message suggests you may be in immediate distress or danger. Please use the emergency contacts shown with this recommendation first — a person can help you right now. The services below can provide ongoing support once you are safe.'
+    ? `${getEmergencyMessage().body}`
     : `Based on your description, your concern relates to ${categoryLabels}.`;
 
   const names = top.map((s) => s.name);
@@ -166,8 +186,12 @@ export function buildReferral(
 
   const nextSteps: string[] = [];
   if (classification.emergencyFlagged) {
+    const contacts = getEmergencyMessage().contacts;
+    const first = contacts[0];
     nextSteps.push(
-      'If you are in immediate danger, contact campus protection services or national emergency services now.',
+      first
+        ? `Before anything else, reach a person who can help right now: ${first.name} — ${first.detail}.`
+        : 'Before anything else, contact your local emergency services or a trusted person near you.',
     );
   }
   const first = top[0];

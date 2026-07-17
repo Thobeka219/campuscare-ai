@@ -2,6 +2,10 @@ import { prisma } from '../lib/prisma';
 import { ApiError } from '../utils/ApiError';
 import { audit } from './audit.service';
 import {
+  evaluateSafety,
+  type SafetyAssessment,
+} from '../safety/safety.service';
+import {
   buildReferral,
   classifyConcern,
 } from './classification.service';
@@ -25,15 +29,27 @@ const REQUEST_INCLUDE = {
   feedback: true,
 } as const;
 
-export async function createSupportRequest(input: CreateSupportRequestInput) {
-  // 1. Deterministic emergency check + classification (AI seam lives here).
+export interface CreateSupportRequestResult {
+  request: Awaited<ReturnType<typeof getSupportRequestById>>;
+  safety: SafetyAssessment;
+}
+
+export async function createSupportRequest(
+  input: CreateSupportRequestInput,
+): Promise<CreateSupportRequestResult> {
+  // 1. Deterministic safety classification — always first, before any
+  //    AI request, and nothing downstream may lower its result.
+  const safety = evaluateSafety(input.concernText);
+
+  // 2. Category/urgency classification (AI seam; safety can only raise).
   const classification = classifyConcern(
     input.concernText,
     input.studentUrgency,
+    safety,
     input.selectedCategory,
   );
 
-  // 2. Retrieve matching active services from the database — the only
+  // 3. Retrieve matching active services from the database — the only
   //    services a recommendation may ever reference.
   let retrieved = await prisma.supportService.findMany({
     where: { isActive: true, category: { in: classification.categories } },
@@ -51,7 +67,7 @@ export async function createSupportRequest(input: CreateSupportRequestInput) {
     });
   }
 
-  // 3. Build the referral strictly from retrieved services.
+  // 4. Build the referral strictly from retrieved services.
   const referral = buildReferral(
     classification,
     input.preferredContact,
@@ -59,13 +75,14 @@ export async function createSupportRequest(input: CreateSupportRequestInput) {
   );
 
   const status =
+    safety.safetyFlag ||
     classification.emergencyFlagged ||
     classification.urgency === 'HIGH' ||
     classification.urgency === 'CRITICAL'
       ? 'NEEDS_REVIEW'
       : 'COMPLETED';
 
-  // 4. Persist user, request and recommendation atomically.
+  // 5. Persist user, request and recommendation atomically.
   const request = await prisma.$transaction(async (tx) => {
     const user = await tx.user.upsert({
       where: { studentNumber: input.studentNumber },
@@ -111,14 +128,16 @@ export async function createSupportRequest(input: CreateSupportRequestInput) {
     });
   });
 
+  // Audit stores indicator IDs only — never matched or raw text.
   await audit('REQUEST_CREATED', 'SupportRequest', request.id, {
     categories: classification.categories,
     urgency: classification.urgency,
     emergencyFlagged: classification.emergencyFlagged,
+    safetyIndicators: safety.matchedIndicators.map((m) => m.id),
     status,
   });
 
-  return request;
+  return { request, safety };
 }
 
 export async function getSupportRequestById(id: string) {

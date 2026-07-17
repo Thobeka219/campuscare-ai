@@ -123,9 +123,23 @@ curl -X POST http://localhost:4000/api/support-requests/REQUEST_ID/feedback \
 curl http://localhost:4000/api/admin/dashboard
 ```
 
-## Safety & security notes
+## Safety classification layer
 
-- The emergency keyword check (`src/safety/emergency.ts`) runs before any classification and forces `CRITICAL` urgency + `NEEDS_REVIEW` status; nothing downstream can lower it.
+The safety layer (`src/safety/`) runs before any AI request and before ordinary routing. It is deterministic triage for a routing tool — it makes no medical or psychological diagnosis, and a non-match never asserts that a student is safe (it only means no indicator matched).
+
+- `indicators.ts` — the configurable indicator set, separate from matching logic so it can be reviewed and extended on its own. Covers suicide, self-harm, immediate physical danger, abuse, violence, medical emergency and danger to another person. Two severities: `URGENT` (first-person intent or ongoing danger → full emergency interrupt) and `ELEVATED` (bare topic mentions, e.g. an essay about suicide → flagged for human review without the interrupt). Negated statements ("I am not suicidal, just…") are downgraded to `ELEVATED`, never cleared.
+- `normalize.ts` — text normalisation before matching: unicode/diacritic folding, quote unification, lowercase, whitespace collapse; plus an aggressive condensed form (leet-mapping, letters only) used against a small set of obfuscation-resistant patterns (`k!ll my$3lf`, `s u i c i d e`). Normalised text lives only in memory.
+- `safety.service.ts` — `evaluateSafety(text)` returns `{ safetyFlag, matchedIndicators, suggestedUrgency, requiresEmergencyMessage }`. Only indicator IDs/categories are returned and audited — matched text is never captured or stored.
+- `src/config/emergency.ts` — generic emergency message with **no hard-coded institutional numbers**; real contacts come from the `EMERGENCY_CONTACTS` env var (`"Name|Detail|Availability,…"`, see `.env.example`) with a generic "dial your national emergency number" fallback, ready to move to an admin-settings table later.
+- When `requiresEmergencyMessage` is true, the response and recommendation **lead with immediate human support** (emergency message + contacts first), urgency is forced to `CRITICAL`, status to `NEEDS_REVIEW`, and ordinary routing follows only after. Downstream code can raise but never lower the safety result.
+
+Run the safety unit tests (normal, ambiguous and urgent cases):
+
+```bash
+npm test
+```
+
+## Security notes
 - Recommendations only ever reference service IDs retrieved from the database.
 - Helmet, configured CORS allowlist (`CORS_ORIGIN`, comma-separated), JSON body limit (50 kB), global rate limit (100/15 min) plus a strict submission limit (5/15 min).
 - Central error handler: Zod issues become 400s with field details; unexpected errors return a generic message in production — stack traces are never exposed there.
