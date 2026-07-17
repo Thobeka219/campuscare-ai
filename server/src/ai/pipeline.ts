@@ -27,12 +27,16 @@ export const PROMPT_VERSIONS = `${CLASSIFICATION_PROMPT_VERSION}+${REFERRAL_PROM
  * (never touched here) and never logs the student's concern text in
  * production — only its length travels to the logs.
  */
-function logAi(event: string, detail: Record<string, unknown>): void {
+function logAi(
+  event: string,
+  detail: Record<string, unknown>,
+  level: 'info' | 'warn' = 'warn',
+): void {
   // eslint-disable-next-line no-console
   console.log(
     JSON.stringify({
       time: new Date().toISOString(),
-      level: 'warn',
+      level,
       component: 'ai',
       event,
       ...detail,
@@ -121,7 +125,11 @@ export async function classifyWithAi(
   client: ChatClient = getOpenAiClient(),
 ): Promise<AiClassification> {
   if (!isProduction) {
-    logAi('classification.start', { concernLength: input.concernText.length });
+    logAi(
+      'classification.start',
+      { concernLength: input.concernText.length },
+      'info',
+    );
   }
   return completeJson(
     'classification',

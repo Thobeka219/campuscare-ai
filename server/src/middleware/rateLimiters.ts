@@ -17,6 +17,21 @@ export const generalLimiter = rateLimit({
   },
 });
 
+/** Limit for credential endpoints to slow brute-force attempts. */
+export const authLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES,
+  limit: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: {
+      code: 'RATE_LIMITED',
+      message: 'Too many sign-in attempts. Please wait a few minutes.',
+    },
+  },
+});
+
 /** Stricter limit for support-request submission (the expensive pipeline). */
 export const submitLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES,

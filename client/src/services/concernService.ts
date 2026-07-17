@@ -48,9 +48,10 @@ function toResult(dto: ApiSupportRequest): {
       'MISSING_RECOMMENDATION',
     );
   }
-  const request = mapRequest(dto);
-  storeUserId(request.userId);
-  return { request, recommendation: mapRecommendation(dto.recommendation) };
+  return {
+    request: mapRequest(dto),
+    recommendation: mapRecommendation(dto.recommendation),
+  };
 }
 
 export async function submitConcern(
@@ -62,7 +63,12 @@ export async function submitConcern(
     body: form,
     timeoutMs: 90_000,
   });
-  return toResult(data.request);
+  const result = toResult(data.request);
+  // Remember the identity ONLY for the student's own submission — never
+  // when merely viewing a request (e.g. an admin opening a shared link),
+  // which would silently overwrite this browser's history identity.
+  storeUserId(result.request.userId);
+  return result;
 }
 
 export async function getConcern(

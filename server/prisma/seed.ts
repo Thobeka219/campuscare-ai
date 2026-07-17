@@ -8,8 +8,17 @@
  * use non-dialable placeholder ranges.
  */
 import { PrismaClient, Category } from '@prisma/client';
+import bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
+
+/**
+ * Demo credentials — FICTIONAL, for local development only.
+ * Documented in the README; change or delete these accounts before any
+ * real deployment.
+ */
+const DEMO_STUDENT_PASSWORD = 'DemoStudent1';
+const DEMO_ADMIN_PASSWORD = 'DemoAdmin1';
 
 const DEMO_LABEL =
   ' [Fictional demonstration service — not a real university contact.]';
@@ -241,9 +250,22 @@ async function main() {
       studentNumber: '0000000',
       name: 'Demo Administrator',
       email: 'admin@campuscare-demo.example',
+      passwordHash: await bcrypt.hash(DEMO_ADMIN_PASSWORD, 10),
       campus: 'Main Campus',
       programme: 'Staff',
       role: 'ADMIN',
+    },
+  });
+
+  await prisma.user.create({
+    data: {
+      studentNumber: '2200000',
+      name: 'Demo Student',
+      email: 'student@campuscare-demo.example',
+      passwordHash: await bcrypt.hash(DEMO_STUDENT_PASSWORD, 10),
+      campus: 'Main Campus',
+      programme: 'BSc Computer Science',
+      role: 'STUDENT',
     },
   });
 

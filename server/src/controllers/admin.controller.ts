@@ -32,7 +32,8 @@ export const listRequests = asyncHandler(
 export const markRequestReviewed = asyncHandler(
   async (req: Request, res: Response) => {
     const { id } = idParamSchema.parse(req.params);
-    const request = await adminService.markRequestReviewed(id);
+    // requireAdmin guarantees req.user; the acting admin is audited.
+    const request = await adminService.markRequestReviewed(id, req.user!.id);
     ok(res, request);
   },
 );

@@ -35,7 +35,7 @@ export async function listRequests(filters: AdminRequestFilters) {
   });
 }
 
-export async function markRequestReviewed(id: string) {
+export async function markRequestReviewed(id: string, adminId: string) {
   const existing = await prisma.supportRequest.findUnique({ where: { id } });
   if (!existing) {
     throw ApiError.notFound('Support request not found');
@@ -47,6 +47,7 @@ export async function markRequestReviewed(id: string) {
   });
   await audit('REQUEST_REVIEWED', 'SupportRequest', id, {
     previousStatus: existing.status,
+    reviewedByAdminId: adminId,
   });
   return updated;
 }

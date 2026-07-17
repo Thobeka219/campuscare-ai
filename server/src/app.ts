@@ -1,6 +1,7 @@
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import { corsOrigins } from './config/env';
 import { requestLogger } from './middleware/requestLogger';
 import { generalLimiter } from './middleware/rateLimiters';
@@ -20,8 +21,11 @@ export function createApp(): express.Express {
     cors({
       origin: corsOrigins,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+      // Required so the browser sends the HTTP-only auth cookie.
+      credentials: true,
     }),
   );
+  app.use(cookieParser());
   app.use(express.json({ limit: '50kb' }));
   app.use(requestLogger);
 

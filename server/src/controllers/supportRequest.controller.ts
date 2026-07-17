@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { created, ok } from '../utils/apiResponse';
 import { asyncHandler } from '../utils/asyncHandler';
+import { ApiError } from '../utils/ApiError';
 import { getEmergencyMessage } from '../config/emergency';
 import {
   idParamSchema,
@@ -11,8 +12,10 @@ import * as requestService from '../services/supportRequest.service';
 
 export const createSupportRequest = asyncHandler(
   async (req: Request, res: Response) => {
+    // Identity comes from the authenticated session, never the body.
     const { request, safety } = await requestService.createSupportRequest(
       req.body,
+      req.user!.id,
     );
     // Matched indicator IDs stay server-side (audit log); the client
     // receives only the flags it needs to render the right experience.
@@ -34,6 +37,11 @@ export const getSupportRequest = asyncHandler(
   async (req: Request, res: Response) => {
     const { id } = idParamSchema.parse(req.params);
     const request = await requestService.getSupportRequestById(id);
+    // Owners and admins only. 404 (not 403) so request ids cannot be
+    // probed for existence by other students.
+    if (req.user!.role !== 'ADMIN' && request.userId !== req.user!.id) {
+      throw ApiError.notFound('Support request not found');
+    }
     ok(res, {
       request,
       emergency: request.emergencyFlagged ? getEmergencyMessage() : null,
@@ -44,6 +52,13 @@ export const getSupportRequest = asyncHandler(
 export const listUserSupportRequests = asyncHandler(
   async (req: Request, res: Response) => {
     const { userId } = userIdParamSchema.parse(req.params);
+    if (req.user!.role !== 'ADMIN' && userId !== req.user!.id) {
+      throw new ApiError(
+        403,
+        'You may only view your own support requests',
+        'FORBIDDEN',
+      );
+    }
     const { page, pageSize } = paginationQuerySchema.parse(req.query);
     const result = await requestService.listSupportRequestsByUser(
       userId,
@@ -57,7 +72,11 @@ export const listUserSupportRequests = asyncHandler(
 export const createFeedback = asyncHandler(
   async (req: Request, res: Response) => {
     const { id } = idParamSchema.parse(req.params);
-    const feedback = await requestService.createFeedback(id, req.body);
+    const feedback = await requestService.createFeedback(
+      id,
+      req.body,
+      req.user!.id,
+    );
     created(res, feedback);
   },
 );

@@ -34,3 +34,29 @@ async function shutdown(signal: string): Promise<void> {
 
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
 process.on('SIGINT', () => void shutdown('SIGINT'));
+
+// Last-resort visibility for errors that escape the request pipeline.
+// Never logs request payloads — only the error itself.
+process.on('unhandledRejection', (reason) => {
+  // eslint-disable-next-line no-console
+  console.error(
+    JSON.stringify({
+      time: new Date().toISOString(),
+      level: 'error',
+      message: 'Unhandled promise rejection',
+      error: reason instanceof Error ? reason.message : String(reason),
+    }),
+  );
+});
+process.on('uncaughtException', (error) => {
+  // eslint-disable-next-line no-console
+  console.error(
+    JSON.stringify({
+      time: new Date().toISOString(),
+      level: 'error',
+      message: 'Uncaught exception — shutting down',
+      error: error.message,
+    }),
+  );
+  process.exit(1);
+});

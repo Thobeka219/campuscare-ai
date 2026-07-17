@@ -5,14 +5,11 @@ import {
   urgencySchema,
 } from './common';
 
+/**
+ * Identity fields are NOT accepted here — the student's name, number,
+ * campus and programme come from the authenticated user's profile.
+ */
 export const createSupportRequestSchema = z.object({
-  studentName: z.string().trim().min(2).max(100),
-  studentNumber: z
-    .string()
-    .trim()
-    .regex(/^[0-9]{7,10}$/, 'Student number must be 7–10 digits'),
-  campus: z.string().trim().min(2).max(80),
-  programme: z.string().trim().min(2).max(120),
   concernText: z
     .string()
     .trim()

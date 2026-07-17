@@ -173,6 +173,8 @@ export interface CreateSupportRequestResult {
 
 export async function createSupportRequest(
   input: CreateSupportRequestInput,
+  /** Authenticated user id — never taken from the request body. */
+  userId: string,
 ): Promise<CreateSupportRequestResult> {
   // 1. Deterministic safety classification — always first, before any
   //    AI request, and nothing downstream may lower its result.
@@ -262,26 +264,12 @@ export async function createSupportRequest(
       ? 'NEEDS_REVIEW'
       : 'COMPLETED';
 
-  // 6. Persist user, request and recommendation atomically.
+  // 6. Persist request and recommendation atomically, linked to the
+  //    authenticated user.
   const request = await prisma.$transaction(async (tx) => {
-    const user = await tx.user.upsert({
-      where: { studentNumber: input.studentNumber },
-      create: {
-        studentNumber: input.studentNumber,
-        name: input.studentName,
-        campus: input.campus,
-        programme: input.programme,
-      },
-      update: {
-        name: input.studentName,
-        campus: input.campus,
-        programme: input.programme,
-      },
-    });
-
     return tx.supportRequest.create({
       data: {
-        userId: user.id,
+        userId,
         concernText: input.concernText,
         selectedCategory: input.selectedCategory,
         studentUrgency: input.studentUrgency,
@@ -361,12 +349,15 @@ export async function listSupportRequestsByUser(
 export async function createFeedback(
   requestId: string,
   input: CreateFeedbackInput,
+  /** Authenticated user — only the request owner may leave feedback. */
+  requesterId: string,
 ) {
   const request = await prisma.supportRequest.findUnique({
     where: { id: requestId },
     include: { feedback: true },
   });
-  if (!request) {
+  // Unknown id and someone else's id look identical — no ID probing.
+  if (!request || request.userId !== requesterId) {
     throw ApiError.notFound('Support request not found');
   }
   if (request.feedback) {
