@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from './useAuth';
 import type { ConcernFormData, FeedbackFormValues } from '../schemas/concern';
 import {
   getConcern,
@@ -28,9 +29,12 @@ export function useConcern(requestId: string | undefined) {
 }
 
 export function useHistory() {
+  const { user } = useAuth();
   return useQuery({
-    queryKey: ['history'],
-    queryFn: getHistory,
+    // History is per authenticated user.
+    queryKey: ['history', user?.id],
+    queryFn: () => getHistory(user!.id),
+    enabled: Boolean(user),
   });
 }
 

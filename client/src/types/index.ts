@@ -17,6 +17,18 @@ export type RequestStatus = 'COMPLETED' | 'NEEDS_REVIEW' | 'REVIEWED';
 
 export type ContactMethod = 'EMAIL' | 'PHONE' | 'IN_PERSON';
 
+export type Role = 'STUDENT' | 'ADMIN';
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  studentNumber: string;
+  campus: string;
+  programme: string;
+  role: Role;
+}
+
 export interface SupportService {
   id: string;
   name: string;

@@ -1,6 +1,6 @@
 # CampusCare AI — Frontend
 
-Student Wellness and Support Agent. Students describe a concern, the system classifies it and routes them to the correct university support service with clear next steps. Urgent cases are flagged for human review. This is a routing tool — not a medical, counselling or emergency service.
+React + Vite frontend for the CampusCare AI Student Wellness and Support Agent. Students register, sign in, describe a concern and receive a routed recommendation grounded in the university's registered support services. Urgent safety cases lead with emergency guidance. This is a routing tool — not a medical, counselling or emergency service.
 
 ## Tech stack
 
@@ -8,70 +8,56 @@ React 18 · TypeScript · Vite · Tailwind CSS · React Router · TanStack React
 
 ## Getting started
 
+Requires the backend running (see `../server/README.md` and the root README).
+
 ```bash
 cd client
 npm install
-npm run dev        # start dev server at http://localhost:5173
+cp .env.example .env    # VITE_API_BASE_URL=http://localhost:4000
+npm run dev             # http://localhost:5173
 ```
 
-Other commands:
+Other commands: `npm run build` (typecheck + production build), `npm run preview`, `npm run typecheck`.
 
-```bash
-npm run build      # typecheck + production build (output in dist/)
-npm run preview    # serve the production build locally
-npm run typecheck  # TypeScript check only
-```
-
-No environment variables are needed yet — the app currently runs entirely against a typed mock API.
+`client/.env` holds public configuration only — never secrets. The OpenAI key and JWT secret live exclusively in `server/.env`.
 
 ## Pages
 
-| Route | Page |
-|---|---|
-| `/` | Landing page |
-| `/find-support` | Find Support form |
-| `/recommendation/:requestId` | Recommendation result + feedback |
-| `/services` | Support services directory (filter + search) |
-| `/history` | Student request history |
-| `/admin` | Admin dashboard (stats + review queue) |
-| `/admin/services` | Admin service management (CRUD) |
-| `/privacy-emergency` | Privacy and emergency information |
+| Route | Page | Access |
+|---|---|---|
+| `/` | Landing | public |
+| `/services` | Support services directory | public |
+| `/privacy-emergency` | Privacy & emergency information | public |
+| `/login`, `/register` | Sign in / student registration | public |
+| `/find-support` | Concern submission form | signed-in students |
+| `/recommendation/:id` | Recommendation + feedback | owner (or admin) |
+| `/history` | My requests | signed-in students |
+| `/admin`, `/admin/services` | Dashboard, review queue, service management | admins |
 
-## Project structure
+## Architecture
 
 ```
 src/
-├── components/   # Reusable UI (Navbar, Footer, cards, badges, dialogs, states)
-├── hooks/        # React Query hooks — pages never call services directly
-├── lib/          # Constants (categories, urgency, emergency contacts) + utils
-├── pages/        # One component per route (admin pages under pages/admin)
-├── schemas/      # Zod schemas for all forms
-├── services/     # Typed mock API — the ONLY place data access happens
+├── components/   # UI (Navbar, cards, badges, dialogs, skeletons,
+│                 #     ProtectedRoute/AdminRoute, EmergencyBanner)
+├── hooks/        # useAuth (session context) + React Query hooks
+├── lib/          # Constants (categories, urgency, contacts) + utils
+├── pages/        # One component per route
+├── schemas/      # Zod form schemas
+├── services/     # THE ONLY data-access layer:
+│   ├── http.ts             # fetch client: envelope handling, timeouts,
+│   │                       #  credentialed cookies, 401 session handling
+│   ├── mappers.ts          # backend DTO → frontend domain types
+│   ├── authService.ts      # register/login/logout/me
+│   ├── concernService.ts   # submit, read, history, feedback
+│   ├── supportServiceService.ts
+│   └── adminService.ts
 ├── types/        # Shared TypeScript types
-├── router.tsx    # Route definitions
-└── main.tsx      # Entry point (QueryClient + Router providers)
+└── router.tsx    # Routes incl. protected/admin groups
 ```
 
-## Mock API and backend integration
+Authentication uses a short-lived JWT in an HTTP-only cookie set by the API — tokens are never stored in localStorage/sessionStorage and never touched by JavaScript. `useAuth` exposes the session (`GET /auth/me`); any 401 from a protected endpoint drops the session and routes back to login.
 
-All data access lives in `src/services`:
+## Safety behaviour in the UI
 
-- `api.ts` — shared helpers (latency simulation, deep-clone, errors)
-- `store.ts` — in-memory data store (resets on page refresh)
-- `mockData.ts` — realistic seed services, requests and recommendations
-- `classifier.ts` — mock of the backend AI pipeline: deterministic emergency keyword check → category/urgency classification → recommendation grounded only in retrieved services
-- `concernService.ts`, `supportServiceService.ts`, `adminService.ts` — the typed API surface used by hooks
-
-Pages never import mock data directly; they use hooks from `src/hooks`, which call the service functions. To integrate the real Express backend later, replace the bodies of the service functions with `fetch` calls — signatures, types and every component stay unchanged.
-
-## Safety behaviour built into the UI
-
-- A deterministic emergency keyword check runs on every submission; flagged requests show emergency contacts first and are marked for human review.
-- The emergency banner (campus protection, SADAG, crisis lines) appears on the Find Support form, flagged results and the Privacy & Emergency page.
-- Recommendations only ever reference services from the directory.
-- Disclaimers on every page make clear the tool does not diagnose or replace counselling.
-
-## Notes
-
-- Admin pages are currently open (no authentication) — auth arrives with the backend phase.
-- Mock data resets on refresh because it is held in memory; the real backend will persist to PostgreSQL.
+Safety-flagged results show an emergency banner first, an "Immediate Safety Support" badge, and a supportive summary instead of echoing the student's exact words (original text available behind a disclosure). Emergency contacts appear on the form, flagged results, the footer and the Privacy & Emergency page. Recommendations only ever contain services returned by the backend, which itself only recommends database-registered services.

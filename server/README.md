@@ -172,7 +172,15 @@ npx prisma migrate dev --name recommendation_ai_fields
 
 Tests (`npm test`) cover the safety layer plus the AI pipeline against a mocked OpenAI client (valid output, corrective retries, invented service IDs, missing disclaimer, transport failures, emergency priority).
 
-## Not in this phase
+## Authentication & authorization
 
-- Authentication/authorisation for admin routes.
-- Frontend integration.
+Implemented: JWT in HTTP-only cookies (2 h, `SameSite=Lax` dev / `None; Secure` production), bcrypt password hashing, generic login errors, student self-registration only (no public admin registration). Middleware: `requireAuth` and `requireAdmin` (`src/middleware/auth.ts`). Ownership rules: students receive 404 for other students' request IDs (no existence probing); history is self-or-admin; feedback is owner-only; all `/admin` routes and service mutations require ADMIN. Admin review actions are audited with the acting admin's id. Full flow, demo accounts and the data-preserving migration path are documented in the root README.
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/auth/register` | Student registration (rate-limited) |
+| POST | `/auth/login` | Login → HTTP-only cookie (rate-limited) |
+| POST | `/auth/logout` | Clears the auth cookie |
+| GET | `/auth/me` | Current safe user profile |
+
+Access levels for the endpoint table above: services GET are public; service mutations and `/admin/*` require ADMIN; support-request routes require a signed-in user (owner-scoped). Setup additionally requires `JWT_SECRET` in `.env` (see `.env.example`).

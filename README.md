@@ -53,7 +53,8 @@ npm run dev                   # http://localhost:5173
 | `DATABASE_URL` | yes | — | PostgreSQL connection string (keep `?schema=public`) |
 | `PORT` | no | `4000` | API port |
 | `NODE_ENV` | no | `development` | `production` hides error details and stack traces |
-| `CORS_ORIGIN` | no | `http://localhost:5173` | Comma-separated allowed frontend origins |
+| `CORS_ORIGIN` | no | `http://localhost:5173` | Comma-separated allowed frontend origins (credentialed) |
+| `JWT_SECRET` | yes | — | Signs auth tokens; generate with `openssl rand -hex 32` |
 | `OPENAI_API_KEY` | no | — | Empty = AI off; deterministic pipeline handles everything |
 | `OPENAI_MODEL` | no | `gpt-4o-mini` | Model recorded on every AI recommendation |
 | `AI_TIMEOUT_MS` | no | `15000` | Per-request AI timeout |
@@ -67,6 +68,36 @@ npm run dev                   # http://localhost:5173
 | `VITE_API_BASE_URL` | no | `http://localhost:4000` | Backend base URL |
 
 The OpenAI key exists **only** on the server. Anything in `client/.env` ships to the browser.
+
+## Authentication
+
+Roles: `STUDENT` (own requests, history, feedback) and `ADMIN` (dashboard, review queue, service management). Authorization is enforced in backend middleware — frontend route guards are UX only.
+
+**Flow:** register (students only — there is no public admin registration) or login → the API sets a short-lived (2 h) JWT in an **HTTP-only cookie** (`SameSite=Lax` in dev; `SameSite=None; Secure` in production for the Vercel↔Render cross-site setup). Tokens never touch localStorage. Every request sends the cookie (`credentials: 'include'`); logout clears it. Expired sessions return 401 and the UI redirects to login. Identity for submissions is derived server-side from the session — the request body carries no identity fields. Students receive 404 (not 403) for other students' request IDs, so IDs cannot be probed. Admin review actions are audited with the acting admin's ID.
+
+**Demo accounts** (fictional, for local development only — created by `npm run db:seed` on a fresh database, or upserted non-destructively into an existing one by `npm run db:seed-demo-accounts`):
+
+| Role | Email | Password |
+|---|---|---|
+| Student | `student@campuscare-demo.example` | `DemoStudent1` |
+| Admin | `admin@campuscare-demo.example` | `DemoAdmin1` |
+
+**Auth endpoints:** `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` (register/login rate-limited 10/15 min; passwords bcrypt-hashed; login errors are generic so account existence is never disclosed).
+
+**Upgrading an existing database to auth (no data loss):** if your database already contains requests/recommendations/feedback, do **not** use `prisma migrate reset`. Instead:
+
+```bash
+cd server
+npm install
+# add JWT_SECRET to .env (openssl rand -hex 32)
+npm run auth:prepare-migration   # writes prisma/migrations/<timestamp>_auth/
+npx prisma migrate dev           # applies it — expand → backfill → contract in ONE transaction
+npm run db:seed-demo-accounts    # upserts the two demo accounts, touches nothing else
+```
+
+The migration adds `passwordHash` (and `email`/`role` if somehow missing) as nullable, backfills unique placeholder emails (`user-<id>@placeholder.campuscare-demo.example`) and a non-loggable password sentinel for legacy users, then enforces NOT NULL + unique. Every existing support request, recommendation, feedback, service and audit row is preserved; legacy users cannot log in until given a real password (no predictable passwords are created). The full `db:seed` now refuses to run against a populated database unless `ALLOW_DESTRUCTIVE_SEED=true`.
+
+**Security limitations (by design for a student project):** no refresh tokens (sessions simply expire after 2 h); stateless JWTs mean role changes apply at next login; no email verification or password reset; no CSRF token (mitigated by SameSite cookies + CORS allowlist + JSON-only bodies); admins are created via seed or database, never via the API.
 
 ## API
 
@@ -94,7 +125,16 @@ Automated (run in `server/`): `npm run typecheck && npm test` — 41 tests: safe
 
 ### Manual testing checklist
 
-Submit each concern at `/find-support` and verify the routing:
+**Auth first:**
+
+- [ ] Register a new student account → lands signed-in on Find Support; navbar shows name + Logout
+- [ ] Logout → protected pages redirect to Login; sign in as `student@campuscare-demo.example` / `DemoStudent1`
+- [ ] Refresh the page while signed in → session persists (cookie, not localStorage)
+- [ ] Wrong password AND unknown email → identical generic "Invalid email or password"
+- [ ] As a student: open `/admin` → access-denied page; another student's `/recommendation/<id>` URL → not-found error
+- [ ] Sign in as `admin@campuscare-demo.example` / `DemoAdmin1` → Admin appears in navbar; dashboard and review queue load
+
+**Routing scenarios** — signed in as a student, submit each concern at `/find-support` and verify:
 
 - [ ] 1. "I'm failing maths and need a tutor" → Academic Support services
 - [ ] 2. "I have outstanding fees I can't pay" → Financial services
@@ -118,7 +158,7 @@ Submit each concern at `/find-support` and verify the routing:
 
 ## Known limitations
 
-- **No authentication** — admin routes are open; history is per-browser (localStorage user id), not account-based. First candidate for future work.
+- **Auth is intentionally minimal** — see the security limitations under Authentication (no refresh tokens, email verification, password reset or CSRF tokens; 2 h stateless sessions).
 - **ESLint is not configured** — code quality is enforced by strict TypeScript (`noUnusedLocals`, etc.); adding ESLint + typescript-eslint is recommended before team development.
 - **Keyword safety net is a floor, not a ceiling** — the deterministic list can't catch every phrasing; AI classification supplements it, disclaimers and always-visible emergency contacts mitigate. Residual risk is inherent.
 - **English-only** concern analysis.
@@ -137,7 +177,9 @@ Targets: frontend → Vercel, backend → Render, DB → managed PostgreSQL.
 **Backend (Render web service, root `server/`)**
 - [ ] Build: `npm install && npx prisma generate && npm run build` · Start: `npm start`
 - [ ] Migrations on deploy: `npx prisma migrate deploy` (pre-deploy command)
-- [ ] Env vars: `DATABASE_URL`, `NODE_ENV=production`, `CORS_ORIGIN=https://<your-app>.vercel.app`, `OPENAI_API_KEY`, `EMERGENCY_CONTACTS` (real numbers!)
+- [ ] Env vars: `DATABASE_URL`, `NODE_ENV=production`, `CORS_ORIGIN=https://<your-app>.vercel.app`, `JWT_SECRET` (strong random value), `OPENAI_API_KEY`, `EMERGENCY_CONTACTS` (real numbers!)
+- [ ] `NODE_ENV=production` also switches auth cookies to `SameSite=None; Secure` (required for the Vercel↔Render cross-site cookie)
+- [ ] Delete or change the seeded demo accounts before real use
 - [ ] Seed once: `npm run db:seed` (then replace demo services with real ones via the admin UI)
 - [ ] Health check path: `/api/health`
 - [ ] Confirm no stack traces in production error responses

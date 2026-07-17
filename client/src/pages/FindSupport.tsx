@@ -2,14 +2,13 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Loader2, SendHorizonal } from 'lucide-react';
+import { Loader2, SendHorizonal, UserRound } from 'lucide-react';
 import {
   concernFormSchema,
   toConcernPayload,
   type ConcernFormValues,
 } from '../schemas/concern';
 import {
-  CAMPUSES,
   CATEGORIES,
   CATEGORY_META,
   CONTACT_METHODS,
@@ -17,6 +16,7 @@ import {
   URGENCY_META,
 } from '../lib/constants';
 import { cn } from '../lib/utils';
+import { useAuth } from '../hooks/useAuth';
 import { useSubmitConcern } from '../hooks/useConcerns';
 import { ApiError } from '../services/http';
 import { PageHeader } from '../components/PageHeader';
@@ -25,6 +25,7 @@ import { ErrorState } from '../components/ErrorState';
 
 export function FindSupport() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const submitConcern = useSubmitConcern();
 
   const {
@@ -35,10 +36,6 @@ export function FindSupport() {
   } = useForm<ConcernFormValues>({
     resolver: zodResolver(concernFormSchema),
     defaultValues: {
-      studentName: '',
-      studentNumber: '',
-      campus: '',
-      programme: '',
       concernText: '',
       selectedCategory: '',
       studentUrgency: 'MEDIUM',
@@ -103,89 +100,20 @@ export function FindSupport() {
           All fields are required unless marked optional.
         </p>
 
-        <fieldset className="space-y-5">
-          <legend className="text-base font-bold text-navy-900">
-            About you
-          </legend>
-
-          <div className="grid gap-5 sm:grid-cols-2">
-            <div>
-              <label htmlFor="studentName" className="label">
-                Full name
-              </label>
-              <input
-                id="studentName"
-                type="text"
-                autoComplete="name"
-                className={cn('input', errors.studentName && 'input-error')}
-                aria-invalid={Boolean(errors.studentName)}
-                aria-describedby={
-                  errors.studentName ? 'studentName-error' : undefined
-                }
-                {...register('studentName')}
-              />
-              {fieldError('studentName-error', errors.studentName?.message)}
-            </div>
-
-            <div>
-              <label htmlFor="studentNumber" className="label">
-                Student number
-              </label>
-              <input
-                id="studentNumber"
-                type="text"
-                inputMode="numeric"
-                autoComplete="off"
-                className={cn('input', errors.studentNumber && 'input-error')}
-                aria-invalid={Boolean(errors.studentNumber)}
-                aria-describedby={
-                  errors.studentNumber ? 'studentNumber-error' : undefined
-                }
-                {...register('studentNumber')}
-              />
-              {fieldError('studentNumber-error', errors.studentNumber?.message)}
-            </div>
-
-            <div>
-              <label htmlFor="campus" className="label">
-                Campus
-              </label>
-              <select
-                id="campus"
-                className={cn('input', errors.campus && 'input-error')}
-                aria-invalid={Boolean(errors.campus)}
-                aria-describedby={errors.campus ? 'campus-error' : undefined}
-                {...register('campus')}
-              >
-                <option value="">Select your campus…</option>
-                {CAMPUSES.map((campus) => (
-                  <option key={campus} value={campus}>
-                    {campus}
-                  </option>
-                ))}
-              </select>
-              {fieldError('campus-error', errors.campus?.message)}
-            </div>
-
-            <div>
-              <label htmlFor="programme" className="label">
-                Programme / qualification
-              </label>
-              <input
-                id="programme"
-                type="text"
-                placeholder="e.g. BCom Accounting"
-                className={cn('input', errors.programme && 'input-error')}
-                aria-invalid={Boolean(errors.programme)}
-                aria-describedby={
-                  errors.programme ? 'programme-error' : undefined
-                }
-                {...register('programme')}
-              />
-              {fieldError('programme-error', errors.programme?.message)}
-            </div>
+        {user && (
+          <div className="flex items-start gap-3 rounded-lg bg-navy-50/70 px-4 py-3">
+            <UserRound
+              className="mt-0.5 h-4 w-4 shrink-0 text-navy-500"
+              aria-hidden="true"
+            />
+            <p className="text-sm leading-6 text-navy-700">
+              Submitting as{' '}
+              <span className="font-semibold text-navy-900">{user.name}</span>{' '}
+              ({user.studentNumber}) · {user.campus} · {user.programme}. These
+              details come from your account profile.
+            </p>
           </div>
-        </fieldset>
+        )}
 
         <fieldset className="space-y-5">
           <legend className="text-base font-bold text-navy-900">

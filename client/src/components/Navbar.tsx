@@ -1,25 +1,57 @@
 import { useState } from 'react';
-import { NavLink, Link } from 'react-router-dom';
+import { NavLink, Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { HeartHandshake, Menu, X } from 'lucide-react';
+import { HeartHandshake, LogOut, Menu, X } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { useAuth } from '../hooks/useAuth';
 
-const STUDENT_LINKS = [
+interface NavItem {
+  to: string;
+  label: string;
+  end: boolean;
+}
+
+const PUBLIC_LINKS: NavItem[] = [
   { to: '/', label: 'Home', end: true },
-  { to: '/find-support', label: 'Find Support', end: false },
   { to: '/services', label: 'Services', end: false },
-  { to: '/history', label: 'My Requests', end: false },
   { to: '/privacy-emergency', label: 'Privacy & Emergency', end: false },
 ];
 
-const ADMIN_LINK = { to: '/admin', label: 'Admin', end: false };
+const STUDENT_LINKS: NavItem[] = [
+  { to: '/find-support', label: 'Find Support', end: false },
+  { to: '/history', label: 'My Requests', end: false },
+];
+
+const ADMIN_LINK: NavItem = { to: '/admin', label: 'Admin', end: false };
 
 export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const links: NavItem[] = [
+    PUBLIC_LINKS[0],
+    ...(user ? STUDENT_LINKS : []),
+    ...PUBLIC_LINKS.slice(1),
+  ];
+
+  const handleLogout = async () => {
+    setMobileOpen(false);
+    await logout();
+    navigate('/');
+  };
 
   const linkClasses = ({ isActive }: { isActive: boolean }) =>
     cn(
       'rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400',
+      isActive
+        ? 'bg-navy-800 text-white'
+        : 'text-navy-100 hover:bg-navy-800/60 hover:text-white',
+    );
+
+  const mobileLinkClasses = ({ isActive }: { isActive: boolean }) =>
+    cn(
+      'block rounded-lg px-3 py-2.5 text-sm font-medium',
       isActive
         ? 'bg-navy-800 text-white'
         : 'text-navy-100 hover:bg-navy-800/60 hover:text-white',
@@ -44,7 +76,7 @@ export function Navbar() {
         </Link>
 
         <div className="hidden items-center gap-1 lg:flex">
-          {STUDENT_LINKS.map((link) => (
+          {links.map((link) => (
             <NavLink
               key={link.to}
               to={link.to}
@@ -54,13 +86,60 @@ export function Navbar() {
               {link.label}
             </NavLink>
           ))}
-          <span
-            className="mx-2 h-5 w-px bg-navy-700"
-            aria-hidden="true"
-          />
-          <NavLink to={ADMIN_LINK.to} end={ADMIN_LINK.end} className={linkClasses}>
-            {ADMIN_LINK.label}
-          </NavLink>
+
+          {user?.role === 'ADMIN' && (
+            <>
+              <span className="mx-2 h-5 w-px bg-navy-700" aria-hidden="true" />
+              <NavLink
+                to={ADMIN_LINK.to}
+                end={ADMIN_LINK.end}
+                className={linkClasses}
+              >
+                {ADMIN_LINK.label}
+              </NavLink>
+            </>
+          )}
+
+          <span className="mx-2 h-5 w-px bg-navy-700" aria-hidden="true" />
+
+          {user ? (
+            <div className="flex items-center gap-2">
+              <span
+                className="max-w-40 truncate text-sm text-navy-200"
+                title={user.name}
+              >
+                {user.name}
+              </span>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-navy-100 transition-colors hover:bg-navy-800/60 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                Logout
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1">
+              <NavLink to="/login" end={false} className={linkClasses}>
+                Login
+              </NavLink>
+              <NavLink
+                to="/register"
+                end={false}
+                className={({ isActive }) =>
+                  cn(
+                    'rounded-lg px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400',
+                    isActive
+                      ? 'bg-emerald-700 text-white'
+                      : 'bg-emerald-600 text-white hover:bg-emerald-700',
+                  )
+                }
+              >
+                Register
+              </NavLink>
+            </div>
+          )}
         </div>
 
         <button
@@ -90,26 +169,73 @@ export function Navbar() {
             className="overflow-hidden border-t border-navy-800 bg-navy-900 lg:hidden"
           >
             <div className="space-y-1 px-4 py-3">
-              {[...STUDENT_LINKS, ADMIN_LINK].map((link, index) => (
+              {links.map((link) => (
                 <NavLink
                   key={link.to}
                   to={link.to}
                   end={link.end}
-                  className={({ isActive }) =>
-                    cn(
-                      'block rounded-lg px-3 py-2.5 text-sm font-medium',
-                      index === STUDENT_LINKS.length &&
-                        'mt-2 border-t border-navy-800 pt-3.5',
-                      isActive
-                        ? 'bg-navy-800 text-white'
-                        : 'text-navy-100 hover:bg-navy-800/60 hover:text-white',
-                    )
-                  }
+                  className={mobileLinkClasses}
                   onClick={() => setMobileOpen(false)}
                 >
                   {link.label}
                 </NavLink>
               ))}
+
+              {user?.role === 'ADMIN' && (
+                <NavLink
+                  to={ADMIN_LINK.to}
+                  end={ADMIN_LINK.end}
+                  className={({ isActive }) =>
+                    cn(
+                      mobileLinkClasses({ isActive }),
+                      'mt-2 border-t border-navy-800 pt-3.5',
+                    )
+                  }
+                  onClick={() => setMobileOpen(false)}
+                >
+                  {ADMIN_LINK.label}
+                </NavLink>
+              )}
+
+              <div className="mt-2 border-t border-navy-800 pt-3.5">
+                {user ? (
+                  <div className="space-y-1">
+                    <p className="px-3 text-xs text-navy-400">
+                      Signed in as{' '}
+                      <span className="font-semibold text-navy-200">
+                        {user.name}
+                      </span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="flex w-full items-center gap-1.5 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-navy-100 hover:bg-navy-800/60 hover:text-white"
+                    >
+                      <LogOut className="h-4 w-4" aria-hidden="true" />
+                      Logout
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-1">
+                    <NavLink
+                      to="/login"
+                      end={false}
+                      className={mobileLinkClasses}
+                      onClick={() => setMobileOpen(false)}
+                    >
+                      Login
+                    </NavLink>
+                    <NavLink
+                      to="/register"
+                      end={false}
+                      className={mobileLinkClasses}
+                      onClick={() => setMobileOpen(false)}
+                    >
+                      Register
+                    </NavLink>
+                  </div>
+                )}
+              </div>
             </div>
           </motion.div>
         )}

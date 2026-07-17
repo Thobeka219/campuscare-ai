@@ -10,6 +10,8 @@ const ROUTE_TITLES: [RegExp, string][] = [
   [/^\/services/, 'Support Services'],
   [/^\/history/, 'My Requests'],
   [/^\/privacy-emergency/, 'Privacy & Emergency'],
+  [/^\/login/, 'Sign In'],
+  [/^\/register/, 'Create Account'],
   [/^\/admin\/services/, 'Service Management'],
   [/^\/admin/, 'Admin Dashboard'],
 ];

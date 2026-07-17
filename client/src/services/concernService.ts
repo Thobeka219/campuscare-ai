@@ -9,30 +9,6 @@ import {
   type ApiSupportRequest,
 } from './mappers';
 
-/**
- * The backend identifies students by student number and returns a user
- * id with each request. We remember the latest id locally so the
- * history page can load this student's requests without accounts.
- */
-const USER_STORAGE_KEY = 'campuscare.userId';
-
-export function getStoredUserId(): string | null {
-  try {
-    return localStorage.getItem(USER_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function storeUserId(userId: string | undefined): void {
-  if (!userId) return;
-  try {
-    localStorage.setItem(USER_STORAGE_KEY, userId);
-  } catch {
-    // Storage unavailable (private mode) — history simply stays empty.
-  }
-}
-
 interface CreateSupportRequestResponse {
   request: ApiSupportRequest;
 }
@@ -57,18 +33,14 @@ function toResult(dto: ApiSupportRequest): {
 export async function submitConcern(
   form: ConcernFormData,
 ): Promise<SubmissionResult> {
-  // Generous timeout: this endpoint may run two AI calls server-side.
+  // Identity comes from the authenticated session cookie server-side.
+  // Generous timeout: this endpoint may run two AI calls.
   const data = await api<CreateSupportRequestResponse>('/support-requests', {
     method: 'POST',
     body: form,
     timeoutMs: 90_000,
   });
-  const result = toResult(data.request);
-  // Remember the identity ONLY for the student's own submission — never
-  // when merely viewing a request (e.g. an admin opening a shared link),
-  // which would silently overwrite this browser's history identity.
-  storeUserId(result.request.userId);
-  return result;
+  return toResult(data.request);
 }
 
 export async function getConcern(
@@ -80,9 +52,7 @@ export async function getConcern(
   return toResult(data.request);
 }
 
-export async function getHistory(): Promise<ConcernRequest[]> {
-  const userId = getStoredUserId();
-  if (!userId) return [];
+export async function getHistory(userId: string): Promise<ConcernRequest[]> {
   const data = await api<{ items: ApiSupportRequest[] }>(
     `/users/${encodeURIComponent(userId)}/support-requests?page=1&pageSize=20`,
   );

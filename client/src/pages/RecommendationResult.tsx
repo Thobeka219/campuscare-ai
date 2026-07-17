@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { CheckCircle2, MessageSquarePlus, Star } from 'lucide-react';
 import type { Category } from '../types';
+import { useAuth } from '../hooks/useAuth';
 import { useConcern, useSubmitFeedback } from '../hooks/useConcerns';
 import { cn, formatDateTime } from '../lib/utils';
 import { PageHeader } from '../components/PageHeader';
@@ -209,6 +210,7 @@ function FeedbackSection({ requestId }: { requestId: string }) {
 
 export function RecommendationResult() {
   const { requestId } = useParams<{ requestId: string }>();
+  const { user } = useAuth();
   const concernQuery = useConcern(requestId);
 
   if (concernQuery.isPending) {
@@ -309,7 +311,12 @@ export function RecommendationResult() {
 
       <RecommendationPanel request={request} recommendation={recommendation} />
 
-      {!request.feedback && <FeedbackSection requestId={request.id} />}
+      {/* Feedback belongs to the request owner — an admin viewing a
+          student's request should not be offered the form (the API
+          would reject it anyway). */}
+      {!request.feedback && user?.id === request.userId && (
+        <FeedbackSection requestId={request.id} />
+      )}
 
       <motion.p
         initial={{ opacity: 0 }}

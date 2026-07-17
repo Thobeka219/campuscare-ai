@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import type { Category } from '../types';
-import { CAMPUSES } from '../lib/constants';
 
 export const categorySchema = z.enum([
   'ACADEMIC',
@@ -20,26 +19,11 @@ export const urgencySchema = z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']);
 
 export const contactMethodSchema = z.enum(['EMAIL', 'PHONE', 'IN_PERSON']);
 
+/**
+ * Identity (name, student number, campus, programme) is no longer part
+ * of this form — it comes from the authenticated account profile.
+ */
 export const concernFormSchema = z.object({
-  studentName: z
-    .string()
-    .trim()
-    .min(2, 'Please enter your full name')
-    .max(100, 'Name must be 100 characters or fewer'),
-  studentNumber: z
-    .string()
-    .trim()
-    .regex(/^[0-9]{7,10}$/, 'Student number must be 7–10 digits'),
-  campus: z
-    .string()
-    .refine((v) => (CAMPUSES as readonly string[]).includes(v), {
-      message: 'Please select your campus',
-    }),
-  programme: z
-    .string()
-    .trim()
-    .min(2, 'Please enter your programme or qualification')
-    .max(120, 'Programme must be 120 characters or fewer'),
   concernText: z
     .string()
     .trim()

@@ -229,6 +229,26 @@ const services: SeedService[] = [
 async function main() {
   console.log('Seeding CampusCare AI database (demonstration data)…');
 
+  // GUARD: this seed DELETES ALL DATA and is only meant for a fresh
+  // development database. A populated database must never be wiped by
+  // accident — use the non-destructive scripts instead.
+  const existingUsers = await prisma.user.count();
+  if (existingUsers > 0 && process.env.ALLOW_DESTRUCTIVE_SEED !== 'true') {
+    console.error(
+      [
+        `Refusing to seed: the database already contains ${existingUsers} user(s),`,
+        'and this script DELETES ALL existing data first.',
+        '',
+        'Non-destructive alternative:',
+        '  npm run db:seed-demo-accounts   (upserts the demo student + admin only)',
+        '',
+        'To force a full wipe-and-reseed of a development database, run with:',
+        '  ALLOW_DESTRUCTIVE_SEED=true',
+      ].join('\n'),
+    );
+    process.exit(1);
+  }
+
   // Clear existing data in FK-safe order.
   await prisma.feedback.deleteMany();
   await prisma.recommendationService.deleteMany();

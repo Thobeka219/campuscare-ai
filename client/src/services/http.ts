@@ -43,6 +43,16 @@ interface ApiEnvelope<T> {
   error?: { code?: string; message?: string; details?: unknown };
 }
 
+/**
+ * Registered by the auth provider; called when any non-auth request
+ * comes back 401 so the UI can drop the expired session gracefully.
+ */
+let onUnauthorized: (() => void) | null = null;
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  onUnauthorized = handler;
+}
+
 export async function api<T>(
   path: string,
   options: RequestOptions = {},
@@ -63,6 +73,9 @@ export async function api<T>(
           : undefined,
       body:
         options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      // Send/receive the HTTP-only auth cookie. Tokens never touch
+      // localStorage or sessionStorage.
+      credentials: 'include',
       signal: controller.signal,
     });
   } catch {
@@ -85,6 +98,11 @@ export async function api<T>(
   }
 
   if (!response.ok || !payload || payload.success !== true) {
+    // Expired/missing session on a protected endpoint: tell the auth
+    // provider so the app can return to the login screen gracefully.
+    if (response.status === 401 && !path.startsWith('/auth')) {
+      onUnauthorized?.();
+    }
     const error = payload?.error;
     throw new ApiError(
       error?.message ?? `The request failed (${response.status}).`,
