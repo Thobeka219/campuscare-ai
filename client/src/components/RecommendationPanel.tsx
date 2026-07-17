@@ -1,5 +1,11 @@
 import { motion } from 'framer-motion';
-import { CalendarClock, FileText, ListChecks, Sparkles } from 'lucide-react';
+import {
+  CalendarClock,
+  FileText,
+  ListChecks,
+  ShieldAlert,
+  Sparkles,
+} from 'lucide-react';
 import type { ConcernRequest, Recommendation } from '../types';
 import { CATEGORY_META } from '../lib/constants';
 import { SupportServiceCard } from './SupportServiceCard';
@@ -15,19 +21,26 @@ export function RecommendationPanel({
   recommendation,
 }: RecommendationPanelProps) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <motion.section
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35, ease: 'easeOut' }}
-        className="card p-6"
+        className="card p-6 sm:p-7"
         aria-labelledby="recommendation-summary-heading"
       >
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-navy-900 px-3 py-1 text-xs font-semibold text-white">
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            AI-assisted referral
-          </span>
+          {request.emergencyFlagged ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-red-700 px-3 py-1 text-xs font-semibold text-white">
+              <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+              Immediate Safety Support
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-navy-900 px-3 py-1 text-xs font-semibold text-white">
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              AI-assisted referral
+            </span>
+          )}
           <UrgencyBadge urgency={request.urgency} />
           {request.categories.map((category) => (
             <span
@@ -40,11 +53,11 @@ export function RecommendationPanel({
         </div>
         <h2
           id="recommendation-summary-heading"
-          className="mt-4 text-lg font-bold text-navy-900"
+          className="mt-5 text-xl font-bold tracking-tight text-navy-900"
         >
           Our recommendation
         </h2>
-        <p className="mt-2 text-sm leading-7 text-navy-700 sm:text-base">
+        <p className="mt-3 text-sm leading-7 text-navy-700 sm:text-base">
           {recommendation.summary}
         </p>
       </motion.section>
@@ -52,7 +65,7 @@ export function RecommendationPanel({
       <section aria-labelledby="recommended-services-heading">
         <h2
           id="recommended-services-heading"
-          className="mb-4 text-lg font-bold text-navy-900"
+          className="mb-5 text-xl font-bold tracking-tight text-navy-900"
         >
           Recommended services
         </h2>
@@ -81,12 +94,15 @@ export function RecommendationPanel({
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35, delay: 0.25, ease: 'easeOut' }}
-        className="card p-6"
+        className="card p-6 sm:p-7"
         aria-labelledby="next-steps-heading"
       >
         <div className="flex items-center gap-2">
           <ListChecks className="h-5 w-5 text-emerald-700" aria-hidden="true" />
-          <h2 id="next-steps-heading" className="text-lg font-bold text-navy-900">
+          <h2
+            id="next-steps-heading"
+            className="text-xl font-bold tracking-tight text-navy-900"
+          >
             Suggested next steps
           </h2>
         </div>

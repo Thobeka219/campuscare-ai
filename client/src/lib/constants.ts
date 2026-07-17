@@ -59,26 +59,36 @@ export const CATEGORIES = Object.keys(CATEGORY_META) as Category[];
 
 export const URGENCY_META: Record<
   Urgency,
-  { label: string; badgeClasses: string; description: string }
+  {
+    label: string;
+    badgeClasses: string;
+    /** Left accent border for cards, keyed to the urgency colour. */
+    accentClasses: string;
+    description: string;
+  }
 > = {
   LOW: {
     label: 'Low',
     badgeClasses: 'bg-navy-50 text-navy-700 ring-navy-200',
+    accentClasses: 'border-l-4 border-l-navy-300',
     description: 'I would like help, but it is not time-sensitive.',
   },
   MEDIUM: {
     label: 'Medium',
     badgeClasses: 'bg-teal-50 text-teal-800 ring-teal-200',
+    accentClasses: 'border-l-4 border-l-teal-500',
     description: 'This is affecting me and I need help soon.',
   },
   HIGH: {
     label: 'High',
     badgeClasses: 'bg-amber-50 text-amber-800 ring-amber-200',
+    accentClasses: 'border-l-4 border-l-amber-500',
     description: 'This is serious and I need help this week.',
   },
   CRITICAL: {
     label: 'Critical',
     badgeClasses: 'bg-red-50 text-red-800 ring-red-200',
+    accentClasses: 'border-l-4 border-l-red-600',
     description: 'I need urgent help right now.',
   },
 };

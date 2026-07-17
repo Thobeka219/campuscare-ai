@@ -1,13 +1,13 @@
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowRight, TriangleAlert } from 'lucide-react';
-import { CATEGORY_META } from '../lib/constants';
-import { formatDateTime, truncate } from '../lib/utils';
+import { CATEGORY_META, URGENCY_META } from '../lib/constants';
+import { cn, formatDateTime, truncate } from '../lib/utils';
 import { useHistory } from '../hooks/useConcerns';
 import { PageHeader } from '../components/PageHeader';
 import { UrgencyBadge } from '../components/UrgencyBadge';
 import { StatusBadge } from '../components/StatusBadge';
-import { LoadingState } from '../components/LoadingState';
+import { CardSkeleton, SkeletonGroup } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 
@@ -28,16 +28,22 @@ export function History() {
       />
 
       {historyQuery.isPending ? (
-        <LoadingState label="Loading your requests…" />
+        <SkeletonGroup label="Loading your requests">
+          <div className="space-y-4">
+            <CardSkeleton lines={3} />
+            <CardSkeleton lines={3} />
+            <CardSkeleton lines={3} />
+          </div>
+        </SkeletonGroup>
       ) : historyQuery.isError ? (
         <ErrorState onRetry={() => historyQuery.refetch()} />
       ) : historyQuery.data.length === 0 ? (
         <EmptyState
-          title="No requests yet"
-          message="When you submit a concern, it will appear here with its recommendation and status."
+          title="No requests on this device yet"
+          message="When you submit a concern, it appears here with its urgency, status and recommendation — so you can pick up where you left off."
           action={
             <Link to="/find-support" className="btn-primary">
-              Find support
+              Find support now
             </Link>
           }
         />
@@ -56,7 +62,11 @@ export function History() {
             >
               <Link
                 to={`/recommendation/${request.id}`}
-                className="card block p-5 transition-shadow hover:shadow-card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                aria-label={`View recommendation for your request from ${formatDateTime(request.createdAt)}`}
+                className={cn(
+                  'card block p-5 transition-shadow hover:shadow-card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600',
+                  URGENCY_META[request.urgency].accentClasses,
+                )}
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <UrgencyBadge urgency={request.urgency} />

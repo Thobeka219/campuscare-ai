@@ -33,46 +33,61 @@ export function SupportServiceCard({
         </p>
       )}
 
-      <dl className="mt-4 space-y-2 border-t border-navy-100 pt-4 text-sm text-navy-700">
-        <div className="flex items-center gap-2">
+      <dl className="mt-4 grid grid-cols-[1rem_1fr] items-start gap-x-2.5 gap-y-2.5 border-t border-navy-100 pt-4 text-sm text-navy-700">
+        <Mail
+          className="mt-0.5 h-4 w-4 text-emerald-700"
+          aria-hidden="true"
+        />
+        <div className="min-w-0">
           <dt className="sr-only">Email</dt>
-          <Mail className="h-4 w-4 shrink-0 text-navy-400" aria-hidden="true" />
           <dd>
             <a
               href={`mailto:${service.contactEmail}`}
-              className="break-all text-emerald-800 underline-offset-2 hover:underline"
+              className="break-all font-medium text-emerald-800 underline-offset-2 hover:underline"
             >
               {service.contactEmail}
             </a>
           </dd>
         </div>
-        <div className="flex items-center gap-2">
+        <Phone
+          className="mt-0.5 h-4 w-4 text-emerald-700"
+          aria-hidden="true"
+        />
+        <div>
           <dt className="sr-only">Phone</dt>
-          <Phone className="h-4 w-4 shrink-0 text-navy-400" aria-hidden="true" />
           <dd>{service.phone}</dd>
         </div>
-        <div className="flex items-center gap-2">
+        <MapPin
+          className="mt-0.5 h-4 w-4 text-emerald-700"
+          aria-hidden="true"
+        />
+        <div>
           <dt className="sr-only">Location</dt>
-          <MapPin className="h-4 w-4 shrink-0 text-navy-400" aria-hidden="true" />
           <dd>{service.location}</dd>
         </div>
-        <div className="flex items-center gap-2">
+        <Clock
+          className="mt-0.5 h-4 w-4 text-emerald-700"
+          aria-hidden="true"
+        />
+        <div>
           <dt className="sr-only">Hours</dt>
-          <Clock className="h-4 w-4 shrink-0 text-navy-400" aria-hidden="true" />
           <dd>{service.hours}</dd>
         </div>
       </dl>
 
       {service.url && (
-        <a
-          href={service.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-800 underline-offset-2 hover:underline"
-        >
-          Visit website
-          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-        </a>
+        <div className="mt-auto pt-4">
+          <a
+            href={service.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-sm font-semibold text-emerald-800 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
+            aria-label={`Visit the ${service.name} website (opens in a new tab)`}
+          >
+            Visit website
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+          </a>
+        </div>
       )}
     </article>
   );

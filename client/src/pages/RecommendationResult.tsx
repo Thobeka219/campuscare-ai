@@ -2,13 +2,41 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { CheckCircle2, MessageSquarePlus, Star } from 'lucide-react';
+import type { Category } from '../types';
 import { useConcern, useSubmitFeedback } from '../hooks/useConcerns';
 import { cn, formatDateTime } from '../lib/utils';
 import { PageHeader } from '../components/PageHeader';
 import { EmergencyBanner } from '../components/EmergencyBanner';
 import { RecommendationPanel } from '../components/RecommendationPanel';
-import { LoadingState } from '../components/LoadingState';
+import { CardSkeleton, Skeleton, SkeletonGroup } from '../components/Skeleton';
 import { ErrorState } from '../components/ErrorState';
+
+/**
+ * Supportive paraphrases used instead of echoing sensitive text back to
+ * the student on safety-flagged requests.
+ */
+const CATEGORY_PHRASES: Record<Category, string> = {
+  ACADEMIC: 'challenges with your studies',
+  FINANCIAL: 'financial pressure',
+  MENTAL_WELLNESS: 'your emotional wellbeing',
+  DISABILITY: 'accessibility and support needs',
+  ACCOMMODATION: 'your housing situation',
+  FOOD_INSECURITY: 'access to food',
+  CAREER_WIL: 'career and work-related concerns',
+  REGISTRATION: 'registration matters',
+  TECH_LMS: 'technology access issues',
+  SAFETY_HARASSMENT: 'your safety',
+  OTHER: 'a difficult situation',
+};
+
+function safeConcernSummary(categories: Category[]): string {
+  const phrases = categories.map((c) => CATEGORY_PHRASES[c]);
+  const joined =
+    phrases.length > 1
+      ? `${phrases.slice(0, -1).join(', ')} and ${phrases[phrases.length - 1]}`
+      : (phrases[0] ?? 'a difficult situation');
+  return `You shared that you are going through a difficult time involving ${joined}. Thank you for reaching out — your message has been routed confidentially to people who can help.`;
+}
 
 function FeedbackSection({ requestId }: { requestId: string }) {
   const submitFeedback = useSubmitFeedback(requestId);
@@ -34,7 +62,13 @@ function FeedbackSection({ requestId }: { requestId: string }) {
 
   if (submitFeedback.isSuccess) {
     return (
-      <div className="card flex items-center gap-3 bg-emerald-50 p-6">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.98 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: 0.3, ease: 'easeOut' }}
+        role="status"
+        className="card flex items-center gap-3 bg-emerald-50 p-6"
+      >
         <CheckCircle2
           className="h-6 w-6 shrink-0 text-emerald-700"
           aria-hidden="true"
@@ -43,7 +77,7 @@ function FeedbackSection({ requestId }: { requestId: string }) {
           Thank you — your feedback helps us improve routing for other
           students.
         </p>
-      </div>
+      </motion.div>
     );
   }
 
@@ -178,7 +212,30 @@ export function RecommendationResult() {
   const concernQuery = useConcern(requestId);
 
   if (concernQuery.isPending) {
-    return <LoadingState label="Loading your recommendation…" />;
+    return (
+      <div className="mx-auto max-w-4xl">
+        <SkeletonGroup label="Loading your recommendation">
+          <Skeleton className="h-9 w-3/4 sm:w-2/5" />
+          <Skeleton className="mt-3 h-4 w-1/2 sm:w-1/4" />
+          <div className="mt-10 space-y-8">
+            <div className="card space-y-3 p-6 sm:p-7">
+              <div className="flex gap-2">
+                <Skeleton className="h-6 w-40 rounded-full" />
+                <Skeleton className="h-6 w-28 rounded-full" />
+              </div>
+              <Skeleton className="h-6 w-56" />
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-2/3" />
+            </div>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <CardSkeleton lines={4} />
+              <CardSkeleton lines={4} />
+            </div>
+          </div>
+        </SkeletonGroup>
+      </div>
+    );
   }
 
   if (concernQuery.isError) {
@@ -205,23 +262,49 @@ export function RecommendationResult() {
         }
       />
 
-      {request.emergencyFlagged && <EmergencyBanner />}
+      {request.emergencyFlagged && (
+        <EmergencyBanner
+          title="Your message suggests that you may need immediate support"
+          intro="If you believe you are in immediate danger or may act on these thoughts, contact your local emergency services or a trusted person immediately. CampusCare AI is a routing assistant and is not an emergency response service."
+        />
+      )}
 
-      <section className="card p-6" aria-labelledby="your-concern-heading">
+      <section
+        className="card p-6 sm:p-7"
+        aria-labelledby="your-concern-heading"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2
             id="your-concern-heading"
-            className="text-lg font-bold text-navy-900"
+            className="text-xl font-bold tracking-tight text-navy-900"
           >
-            What you told us
+            {request.emergencyFlagged
+              ? 'Summary of your concern'
+              : 'What you told us'}
           </h2>
           <span className="rounded-md bg-navy-50 px-2 py-1 font-mono text-xs text-navy-600">
             Ref: {request.id}
           </span>
         </div>
-        <blockquote className="mt-3 whitespace-pre-wrap break-words border-l-4 border-navy-100 pl-4 text-sm leading-7 text-navy-600">
-          {request.concernText}
-        </blockquote>
+        {request.emergencyFlagged ? (
+          <>
+            <p className="mt-3 text-sm leading-7 text-navy-600">
+              {safeConcernSummary(request.categories)}
+            </p>
+            <details className="group mt-4">
+              <summary className="cursor-pointer text-sm font-semibold text-navy-500 underline-offset-2 transition-colors hover:text-navy-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2">
+                View your original message
+              </summary>
+              <blockquote className="mt-3 whitespace-pre-wrap break-words border-l-4 border-navy-100 pl-4 text-sm leading-7 text-navy-600">
+                {request.concernText}
+              </blockquote>
+            </details>
+          </>
+        ) : (
+          <blockquote className="mt-3 whitespace-pre-wrap break-words border-l-4 border-navy-100 pl-4 text-sm leading-7 text-navy-600">
+            {request.concernText}
+          </blockquote>
+        )}
       </section>
 
       <RecommendationPanel request={request} recommendation={recommendation} />
@@ -234,10 +317,8 @@ export function RecommendationResult() {
         transition={{ delay: 0.4, duration: 0.4 }}
         className="text-xs leading-5 text-navy-500"
       >
-        This recommendation was generated by CampusCare AI using only the
-        university's registered support services. It is routing guidance, not
-        medical or professional advice. If your situation changes or feels
-        urgent, contact the emergency numbers on the{' '}
+        If your situation changes or begins to feel urgent, contact the
+        emergency numbers on the{' '}
         <Link
           to="/privacy-emergency"
           className="font-medium text-emerald-800 underline-offset-2 hover:underline"

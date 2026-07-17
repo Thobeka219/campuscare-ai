@@ -7,7 +7,7 @@ import { cn } from '../lib/utils';
 import { useServices } from '../hooks/useServices';
 import { PageHeader } from '../components/PageHeader';
 import { SupportServiceCard } from '../components/SupportServiceCard';
-import { LoadingState } from '../components/LoadingState';
+import { CardSkeleton, SkeletonGroup } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 
@@ -116,7 +116,13 @@ export function ServicesDirectory() {
       </div>
 
       {servicesQuery.isPending ? (
-        <LoadingState label="Loading services…" />
+        <SkeletonGroup label="Loading services">
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, index) => (
+              <CardSkeleton key={index} lines={4} />
+            ))}
+          </div>
+        </SkeletonGroup>
       ) : servicesQuery.isError ? (
         <ErrorState onRetry={() => servicesQuery.refetch()} />
       ) : servicesQuery.data.length === 0 ? (

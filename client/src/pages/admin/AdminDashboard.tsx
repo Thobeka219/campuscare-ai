@@ -9,7 +9,7 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { CATEGORY_META, URGENCY_META } from '../../lib/constants';
-import { formatDateTime, truncate } from '../../lib/utils';
+import { cn, formatDateTime, truncate } from '../../lib/utils';
 import {
   useAdminRequests,
   useAdminStats,
@@ -18,7 +18,7 @@ import {
 import { PageHeader } from '../../components/PageHeader';
 import { UrgencyBadge } from '../../components/UrgencyBadge';
 import { StatusBadge } from '../../components/StatusBadge';
-import { LoadingState } from '../../components/LoadingState';
+import { CardSkeleton, Skeleton, SkeletonGroup } from '../../components/Skeleton';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
 
@@ -28,7 +28,26 @@ export function AdminDashboard() {
   const markReviewed = useMarkReviewed();
 
   if (statsQuery.isPending || reviewQueueQuery.isPending) {
-    return <LoadingState label="Loading dashboard…" />;
+    return (
+      <SkeletonGroup label="Loading dashboard">
+        <Skeleton className="h-9 w-64" />
+        <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <div key={index} className="card flex items-start gap-4 p-5">
+              <Skeleton className="h-10 w-10 rounded-xl" />
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-6 w-14" />
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="mt-6 grid gap-6 lg:grid-cols-2">
+          <CardSkeleton lines={5} />
+          <CardSkeleton lines={5} />
+        </div>
+      </SkeletonGroup>
+    );
   }
 
   if (statsQuery.isError || reviewQueueQuery.isError) {
@@ -201,7 +220,13 @@ export function AdminDashboard() {
         ) : (
           <ul className="space-y-4">
             {reviewQueue.map((request) => (
-              <li key={request.id} className="card p-5">
+              <li
+                key={request.id}
+                className={cn(
+                  'card p-5 sm:p-6',
+                  URGENCY_META[request.urgency].accentClasses,
+                )}
+              >
                 <div className="flex flex-wrap items-center gap-2">
                   <UrgencyBadge urgency={request.urgency} />
                   <StatusBadge status={request.status} />
@@ -220,7 +245,7 @@ export function AdminDashboard() {
                   {truncate(request.concernText, 220)}
                 </p>
 
-                <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-xs text-navy-600">
+                <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1 rounded-lg bg-navy-50/60 px-3 py-2 text-xs text-navy-600">
                   <div>
                     <dt className="inline font-semibold">Student: </dt>
                     <dd className="inline">
@@ -237,7 +262,7 @@ export function AdminDashboard() {
                   </div>
                 </dl>
 
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-navy-100 pt-4">
+                <div className="mt-4 flex flex-col gap-3 border-t border-navy-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
                   <Link
                     to={`/recommendation/${request.id}`}
                     className="text-sm font-semibold text-emerald-800 underline-offset-2 hover:underline"
@@ -246,12 +271,13 @@ export function AdminDashboard() {
                   </Link>
                   <button
                     type="button"
-                    className="btn-primary"
+                    className="btn-primary w-full sm:w-auto"
                     disabled={markReviewed.isPending}
+                    aria-label={`Mark request from ${request.studentName || 'student'} as reviewed`}
                     onClick={() => markReviewed.mutate(request.id)}
                   >
                     <CheckCheck className="h-4 w-4" aria-hidden="true" />
-                    Mark as reviewed
+                    {markReviewed.isPending ? 'Updating…' : 'Mark as reviewed'}
                   </button>
                 </div>
               </li>
