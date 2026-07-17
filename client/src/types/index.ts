@@ -54,6 +54,12 @@ export interface Recommendation {
   summary: string;
   nextSteps: string[];
   services: RecommendedService[];
+  documentsNeeded?: string[];
+  appointmentGuidance?: string;
+  escalationMessage?: string;
+  disclaimer?: string;
+  /** 'ai-v1' or 'deterministic-v1' (AI unavailable / invalid output). */
+  source?: string;
   createdAt: string;
 }
 
@@ -66,6 +72,7 @@ export interface Feedback {
 
 export interface ConcernRequest {
   id: string;
+  userId?: string;
   studentName: string;
   studentNumber: string;
   campus: string;

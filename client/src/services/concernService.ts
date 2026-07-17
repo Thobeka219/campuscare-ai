@@ -1,113 +1,95 @@
-import type {
-  ConcernRequest,
-  Feedback,
-  Recommendation,
-  SubmissionResult,
-} from '../types';
+import type { ConcernRequest, Feedback, Recommendation, SubmissionResult } from '../types';
 import type { ConcernFormData, FeedbackFormValues } from '../schemas/concern';
-import { ApiError, clone, delay, uid } from './api';
+import { ApiError, api } from './http';
 import {
-  buildRecommendation,
-  checkEmergency,
-  classifyCategories,
-  classifyUrgency,
-} from './classifier';
-import { store } from './store';
+  mapFeedback,
+  mapRecommendation,
+  mapRequest,
+  type ApiFeedback,
+  type ApiSupportRequest,
+} from './mappers';
+
+/**
+ * The backend identifies students by student number and returns a user
+ * id with each request. We remember the latest id locally so the
+ * history page can load this student's requests without accounts.
+ */
+const USER_STORAGE_KEY = 'campuscare.userId';
+
+export function getStoredUserId(): string | null {
+  try {
+    return localStorage.getItem(USER_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function storeUserId(userId: string | undefined): void {
+  if (!userId) return;
+  try {
+    localStorage.setItem(USER_STORAGE_KEY, userId);
+  } catch {
+    // Storage unavailable (private mode) — history simply stays empty.
+  }
+}
+
+interface CreateSupportRequestResponse {
+  request: ApiSupportRequest;
+}
+
+function toResult(dto: ApiSupportRequest): {
+  request: ConcernRequest;
+  recommendation: Recommendation;
+} {
+  if (!dto.recommendation) {
+    throw new ApiError(
+      'The recommendation for this request is not available.',
+      500,
+      'MISSING_RECOMMENDATION',
+    );
+  }
+  const request = mapRequest(dto);
+  storeUserId(request.userId);
+  return { request, recommendation: mapRecommendation(dto.recommendation) };
+}
 
 export async function submitConcern(
   form: ConcernFormData,
 ): Promise<SubmissionResult> {
-  await delay(1400);
-
-  const emergencyFlagged = checkEmergency(form.concernText);
-  const categories = classifyCategories(
-    form.concernText,
-    form.selectedCategory,
-  );
-  const urgency = classifyUrgency(
-    form.concernText,
-    form.studentUrgency,
-    emergencyFlagged,
-  );
-
-  const request: ConcernRequest = {
-    id: uid('req'),
-    studentName: form.studentName,
-    studentNumber: form.studentNumber,
-    campus: form.campus,
-    programme: form.programme,
-    concernText: form.concernText,
-    selectedCategory: form.selectedCategory,
-    studentUrgency: form.studentUrgency,
-    preferredContact: form.preferredContact,
-    categories,
-    urgency,
-    emergencyFlagged,
-    status:
-      emergencyFlagged || urgency === 'HIGH' || urgency === 'CRITICAL'
-        ? 'NEEDS_REVIEW'
-        : 'COMPLETED',
-    createdAt: new Date().toISOString(),
-  };
-
-  const retrieved = store.services.filter(
-    (s) => s.isActive && categories.includes(s.category),
-  );
-  const fallback = store.services.filter(
-    (s) => s.isActive && s.category === 'OTHER',
-  );
-  const grounded = retrieved.length > 0 ? retrieved : fallback;
-
-  const recommendation = buildRecommendation(request, grounded);
-
-  store.requests.unshift(request);
-  store.recommendations.push(recommendation);
-
-  return clone({ request, recommendation });
+  // Generous timeout: this endpoint may run two AI calls server-side.
+  const data = await api<CreateSupportRequestResponse>('/support-requests', {
+    method: 'POST',
+    body: form,
+    timeoutMs: 90_000,
+  });
+  return toResult(data.request);
 }
 
 export async function getConcern(
   requestId: string,
 ): Promise<{ request: ConcernRequest; recommendation: Recommendation }> {
-  await delay();
-  const request = store.requests.find((r) => r.id === requestId);
-  const recommendation = store.recommendations.find(
-    (r) => r.requestId === requestId,
+  const data = await api<{ request: ApiSupportRequest }>(
+    `/support-requests/${encodeURIComponent(requestId)}`,
   );
-  if (!request || !recommendation) {
-    throw new ApiError('Request not found', 404);
-  }
-  return clone({ request, recommendation });
+  return toResult(data.request);
 }
 
 export async function getHistory(): Promise<ConcernRequest[]> {
-  await delay();
-  return clone(
-    [...store.requests].sort(
-      (a, b) =>
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-    ),
+  const userId = getStoredUserId();
+  if (!userId) return [];
+  const data = await api<{ items: ApiSupportRequest[] }>(
+    `/users/${encodeURIComponent(userId)}/support-requests?page=1&pageSize=20`,
   );
+  return data.items.map(mapRequest);
 }
 
 export async function submitFeedback(
   requestId: string,
   values: FeedbackFormValues,
 ): Promise<Feedback> {
-  await delay();
-  const request = store.requests.find((r) => r.id === requestId);
-  if (!request) {
-    throw new ApiError('Request not found', 404);
-  }
-  if (request.feedback) {
-    throw new ApiError('Feedback has already been submitted', 409);
-  }
-  const feedback: Feedback = {
-    rating: values.rating,
-    wasHelpful: values.wasHelpful,
-    comment: values.comment || undefined,
-    createdAt: new Date().toISOString(),
-  };
-  request.feedback = feedback;
-  return clone(feedback);
+  const data = await api<ApiFeedback>(
+    `/support-requests/${encodeURIComponent(requestId)}/feedback`,
+    { method: 'POST', body: values },
+  );
+  return mapFeedback(data);
 }

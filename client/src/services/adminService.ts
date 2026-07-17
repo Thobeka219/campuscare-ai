@@ -7,105 +7,96 @@ import type {
   SupportService,
   Urgency,
 } from '../types';
-import { CATEGORIES, URGENCIES } from '../lib/constants';
-import { ApiError, clone, delay, uid } from './api';
-import { store } from './store';
+import { api } from './http';
+import {
+  mapRequest,
+  mapService,
+  type ApiSupportRequest,
+  type ApiSupportService,
+} from './mappers';
+
+interface ApiDashboard {
+  totals: {
+    requests: number;
+    needsReview: number;
+    flaggedEmergencies: number;
+    activeServices: number;
+  };
+  feedback: { count: number; averageRating: number | null };
+  byUrgency: { urgency: Urgency; count: number }[];
+  byCategory: { category: Category; count: number }[];
+}
 
 export async function getAdminStats(): Promise<AdminStats> {
-  await delay();
-  const requests = store.requests;
-  const withFeedback = requests.filter((r) => r.feedback);
-
-  const byCategory = CATEGORIES.map((category: Category) => ({
-    category,
-    count: requests.filter((r) => r.categories.includes(category)).length,
-  })).filter((entry) => entry.count > 0);
-
-  const byUrgency = URGENCIES.map((urgency: Urgency) => ({
-    urgency,
-    count: requests.filter((r) => r.urgency === urgency).length,
-  }));
-
-  return clone({
-    totalRequests: requests.length,
-    needsReview: requests.filter((r) => r.status === 'NEEDS_REVIEW').length,
-    flaggedEmergencies: requests.filter((r) => r.emergencyFlagged).length,
-    averageRating:
-      withFeedback.length > 0
-        ? Math.round(
-            (withFeedback.reduce((sum, r) => sum + (r.feedback?.rating ?? 0), 0) /
-              withFeedback.length) *
-              10,
-          ) / 10
-        : null,
-    feedbackCount: withFeedback.length,
-    byCategory,
-    byUrgency,
-  });
+  const data = await api<ApiDashboard>('/admin/dashboard');
+  return {
+    totalRequests: data.totals.requests,
+    needsReview: data.totals.needsReview,
+    flaggedEmergencies: data.totals.flaggedEmergencies,
+    averageRating: data.feedback.averageRating,
+    feedbackCount: data.feedback.count,
+    byCategory: data.byCategory,
+    byUrgency: data.byUrgency,
+  };
 }
 
 export async function getAdminRequests(
   filters: AdminRequestFilters = {},
 ): Promise<ConcernRequest[]> {
-  await delay();
-  let results = [...store.requests];
-  if (filters.status) {
-    results = results.filter((r) => r.status === filters.status);
-  }
-  if (filters.urgency) {
-    results = results.filter((r) => r.urgency === filters.urgency);
-  }
-  results.sort(
-    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+  const params = new URLSearchParams();
+  if (filters.status) params.set('status', filters.status);
+  if (filters.urgency) params.set('urgency', filters.urgency);
+  const query = params.toString();
+  const data = await api<ApiSupportRequest[]>(
+    `/admin/requests${query ? `?${query}` : ''}`,
   );
-  return clone(results);
+  return data.map(mapRequest);
 }
 
 export async function markRequestReviewed(
   requestId: string,
 ): Promise<ConcernRequest> {
-  await delay();
-  const request = store.requests.find((r) => r.id === requestId);
-  if (!request) {
-    throw new ApiError('Request not found', 404);
-  }
-  request.status = 'REVIEWED';
-  return clone(request);
+  const data = await api<ApiSupportRequest>(
+    `/admin/requests/${encodeURIComponent(requestId)}/review`,
+    { method: 'PATCH' },
+  );
+  return mapRequest(data);
 }
 
 export async function getAllServices(): Promise<SupportService[]> {
-  await delay();
-  return clone(store.services);
+  const data = await api<ApiSupportService[]>('/services?includeInactive=true');
+  return data.map(mapService);
 }
 
 export async function createService(
   input: ServiceInput,
 ): Promise<SupportService> {
-  await delay();
-  const service: SupportService = { id: uid('svc'), ...input };
-  store.services.push(service);
-  return clone(service);
+  const data = await api<ApiSupportService>('/services', {
+    method: 'POST',
+    body: input,
+  });
+  return mapService(data);
 }
 
 export async function updateService(
   id: string,
   input: ServiceInput,
 ): Promise<SupportService> {
-  await delay();
-  const service = store.services.find((s) => s.id === id);
-  if (!service) {
-    throw new ApiError('Service not found', 404);
-  }
-  Object.assign(service, input);
-  return clone(service);
+  const data = await api<ApiSupportService>(
+    `/services/${encodeURIComponent(id)}`,
+    {
+      method: 'PUT',
+      // Explicit null clears a previously saved URL on the backend.
+      body: { ...input, url: input.url ?? null },
+    },
+  );
+  return mapService(data);
 }
 
 export async function deactivateService(id: string): Promise<SupportService> {
-  await delay();
-  const service = store.services.find((s) => s.id === id);
-  if (!service) {
-    throw new ApiError('Service not found', 404);
-  }
-  service.isActive = false;
-  return clone(service);
+  const data = await api<ApiSupportService>(
+    `/services/${encodeURIComponent(id)}`,
+    { method: 'DELETE' },
+  );
+  return mapService(data);
 }

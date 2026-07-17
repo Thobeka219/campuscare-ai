@@ -1,7 +1,55 @@
-import type { Category, Urgency } from '@prisma/client';
+import type { Category, RequestStatus, Urgency } from '@prisma/client';
 import { prisma } from '../lib/prisma';
+import { ApiError } from '../utils/ApiError';
+import { audit } from './audit.service';
 
 const ALL_URGENCIES: Urgency[] = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
+
+const ADMIN_REQUEST_INCLUDE = {
+  user: {
+    select: {
+      id: true,
+      studentNumber: true,
+      name: true,
+      campus: true,
+      programme: true,
+    },
+  },
+  feedback: true,
+} as const;
+
+export interface AdminRequestFilters {
+  status?: RequestStatus;
+  urgency?: Urgency;
+}
+
+export async function listRequests(filters: AdminRequestFilters) {
+  return prisma.supportRequest.findMany({
+    where: {
+      ...(filters.status ? { status: filters.status } : {}),
+      ...(filters.urgency ? { urgency: filters.urgency } : {}),
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 50,
+    include: ADMIN_REQUEST_INCLUDE,
+  });
+}
+
+export async function markRequestReviewed(id: string) {
+  const existing = await prisma.supportRequest.findUnique({ where: { id } });
+  if (!existing) {
+    throw ApiError.notFound('Support request not found');
+  }
+  const updated = await prisma.supportRequest.update({
+    where: { id },
+    data: { status: 'REVIEWED' },
+    include: ADMIN_REQUEST_INCLUDE,
+  });
+  await audit('REQUEST_REVIEWED', 'SupportRequest', id, {
+    previousStatus: existing.status,
+  });
+  return updated;
+}
 
 export async function getDashboard() {
   const [

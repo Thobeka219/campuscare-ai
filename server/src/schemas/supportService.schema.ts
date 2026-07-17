@@ -13,10 +13,15 @@ export const createServiceSchema = z.object({
   isActive: z.boolean().default(true),
 });
 
-export const updateServiceSchema = createServiceSchema.partial().refine(
-  (value) => Object.keys(value).length > 0,
-  { message: 'At least one field must be provided' },
-);
+export const updateServiceSchema = createServiceSchema
+  .extend({
+    // Updates may clear the URL by sending null.
+    url: z.string().trim().url().nullable(),
+  })
+  .partial()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'At least one field must be provided',
+  });
 
 export const listServicesQuerySchema = z.object({
   category: categorySchema.optional(),

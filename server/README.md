@@ -68,6 +68,8 @@ Base URL: `http://localhost:4000/api`. All responses are structured:
 | GET | `/users/:userId/support-requests` | Paginated history (`?page=`, `?pageSize=`) |
 | POST | `/support-requests/:id/feedback` | One-time feedback for a request |
 | GET | `/admin/dashboard` | Totals, urgency/category breakdowns, feedback averages, recent requests |
+| GET | `/admin/requests` | Latest requests for review (`?status=`, `?urgency=`) |
+| PATCH | `/admin/requests/:id/review` | Mark a request as reviewed |
 
 ## Example requests
 

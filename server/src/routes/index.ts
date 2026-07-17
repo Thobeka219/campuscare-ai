@@ -56,3 +56,5 @@ apiRouter.get(
 
 // Admin
 apiRouter.get('/admin/dashboard', adminController.getDashboard);
+apiRouter.get('/admin/requests', adminController.listRequests);
+apiRouter.patch('/admin/requests/:id/review', adminController.markRequestReviewed);

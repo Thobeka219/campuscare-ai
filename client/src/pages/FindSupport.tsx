@@ -18,6 +18,7 @@ import {
 } from '../lib/constants';
 import { cn } from '../lib/utils';
 import { useSubmitConcern } from '../hooks/useConcerns';
+import { ApiError } from '../services/http';
 import { PageHeader } from '../components/PageHeader';
 import { EmergencyBanner } from '../components/EmergencyBanner';
 import { ErrorState } from '../components/ErrorState';
@@ -49,6 +50,8 @@ export function FindSupport() {
   const concernText = watch('concernText');
 
   const onSubmit = handleSubmit((values) => {
+    // Guard against duplicate submissions (double-click, double-enter).
+    if (submitConcern.isPending) return;
     submitConcern.mutate(toConcernPayload(values), {
       onSuccess: (result) => {
         navigate(`/recommendation/${result.request.id}`);
@@ -78,7 +81,11 @@ export function FindSupport() {
         <div className="mb-8">
           <ErrorState
             title="We could not process your request"
-            message="Something went wrong while analysing your concern. Please try submitting again."
+            message={
+              submitConcern.error instanceof ApiError
+                ? submitConcern.error.message
+                : 'Something went wrong while analysing your concern. Please try submitting again.'
+            }
             onRetry={() => submitConcern.reset()}
           />
         </div>
