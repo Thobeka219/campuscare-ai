@@ -1,3 +1,4 @@
+import type { Category, SupportService, Urgency } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { ApiError } from '../utils/ApiError';
 import { audit } from './audit.service';
@@ -6,9 +7,21 @@ import {
   type SafetyAssessment,
 } from '../safety/safety.service';
 import {
+  SAFETY_TO_SUPPORT_CATEGORY,
   buildReferral,
   classifyConcern,
+  type ClassificationResult,
 } from './classification.service';
+import { getEmergencyMessage } from '../config/emergency';
+import { env } from '../config/env';
+import { isAiEnabled } from '../ai/openaiClient';
+import {
+  PROMPT_VERSIONS,
+  applyEmergencyPriority,
+  classifyWithAi,
+  recommendWithAi,
+} from '../ai/pipeline';
+import type { AiClassification, AiReferral } from '../ai/schemas';
 import type {
   CreateFeedbackInput,
   CreateSupportRequestInput,
@@ -29,6 +42,130 @@ const REQUEST_INCLUDE = {
   feedback: true,
 } as const;
 
+const DEFAULT_DISCLAIMER =
+  'CampusCare AI provides routing guidance to registered university support services only. It does not provide medical or psychological diagnosis or treatment, and no outcome is guaranteed.';
+
+const URGENCY_ORDER: Urgency[] = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
+
+function maxUrgency(a: Urgency, b: Urgency): Urgency {
+  return URGENCY_ORDER[
+    Math.max(URGENCY_ORDER.indexOf(a), URGENCY_ORDER.indexOf(b))
+  ];
+}
+
+/**
+ * Merges the AI classification with the deterministic baseline. The AI
+ * may refine categories and raise urgency, but never lower the
+ * deterministic result (which already includes the student's own rating
+ * and the safety layer's suggestion).
+ */
+function mergeClassification(
+  deterministic: ClassificationResult,
+  ai: AiClassification | null,
+  safety: SafetyAssessment,
+  selectedCategory?: Category,
+): ClassificationResult {
+  if (!ai) return deterministic;
+
+  const categories = new Set<Category>([ai.category]);
+  if (selectedCategory) categories.add(selectedCategory);
+  for (const match of safety.matchedIndicators) {
+    categories.add(SAFETY_TO_SUPPORT_CATEGORY[match.category]);
+  }
+
+  return {
+    categories: [...categories].slice(0, 3),
+    urgency: maxUrgency(deterministic.urgency, ai.urgency),
+    emergencyFlagged: deterministic.emergencyFlagged,
+  };
+}
+
+interface RecommendationCreateData {
+  summary: string;
+  nextSteps: string[];
+  documentsNeeded: string[];
+  appointmentGuidance: string | null;
+  escalationMessage: string | null;
+  disclaimer: string;
+  source: string;
+  aiModel: string | null;
+  promptVersion: string | null;
+  services: {
+    create: { serviceId: string; reason: string; rank: number }[];
+  };
+}
+
+function aiRecommendationData(
+  ai: AiReferral,
+  safety: SafetyAssessment,
+): RecommendationCreateData {
+  let referral = ai;
+  let summaryLead = '';
+
+  // Urgent safety output takes priority over ordinary routing.
+  if (safety.requiresEmergencyMessage) {
+    const emergency = getEmergencyMessage();
+    const contact = emergency.contacts[0];
+    referral = applyEmergencyPriority(
+      ai,
+      emergency.body,
+      contact
+        ? `Before anything else, reach a person who can help right now: ${contact.name} — ${contact.detail}.`
+        : null,
+    );
+    summaryLead = `${emergency.body} `;
+  }
+
+  const serviceRows = [
+    { serviceId: referral.primaryServiceId, reason: referral.reason, rank: 1 },
+    ...referral.alternativeServiceIds.map((serviceId, index) => ({
+      serviceId,
+      reason: 'Alternative service that can also assist with this concern.',
+      rank: index + 2,
+    })),
+  ];
+
+  return {
+    summary: `${summaryLead}${referral.reason}`,
+    nextSteps: referral.immediateSteps,
+    documentsNeeded: referral.documentsNeeded,
+    appointmentGuidance: referral.appointmentGuidance,
+    escalationMessage: referral.escalationMessage,
+    disclaimer: referral.disclaimer || DEFAULT_DISCLAIMER,
+    source: 'ai-v1',
+    aiModel: env.OPENAI_MODEL,
+    promptVersion: PROMPT_VERSIONS,
+    services: { create: serviceRows },
+  };
+}
+
+function deterministicRecommendationData(
+  classification: ClassificationResult,
+  input: CreateSupportRequestInput,
+  retrieved: SupportService[],
+  safety: SafetyAssessment,
+): RecommendationCreateData {
+  const referral = buildReferral(
+    classification,
+    input.preferredContact,
+    retrieved,
+  );
+  return {
+    summary: referral.summary,
+    nextSteps: referral.nextSteps,
+    documentsNeeded: [],
+    appointmentGuidance: null,
+    escalationMessage: safety.requiresEmergencyMessage
+      ? getEmergencyMessage().body
+      : null,
+    disclaimer: DEFAULT_DISCLAIMER,
+    source: 'deterministic-v1',
+    aiModel: null,
+    promptVersion: null,
+    services: { create: referral.services },
+  };
+}
+
 export interface CreateSupportRequestResult {
   request: Awaited<ReturnType<typeof getSupportRequestById>>;
   safety: SafetyAssessment;
@@ -41,15 +178,41 @@ export async function createSupportRequest(
   //    AI request, and nothing downstream may lower its result.
   const safety = evaluateSafety(input.concernText);
 
-  // 2. Category/urgency classification (AI seam; safety can only raise).
-  const classification = classifyConcern(
+  // 2. Deterministic baseline classification (always computed — it is
+  //    also the fallback when the AI is unavailable or invalid).
+  const deterministic = classifyConcern(
     input.concernText,
     input.studentUrgency,
     safety,
     input.selectedCategory,
   );
 
-  // 3. Retrieve matching active services from the database — the only
+  // 3. AI classification (Task 1) — optional refinement, never required.
+  let aiClass: AiClassification | null = null;
+  let aiFallbackReason: string | null = null;
+  if (isAiEnabled()) {
+    try {
+      aiClass = await classifyWithAi({
+        concernText: input.concernText,
+        studentUrgency: input.studentUrgency,
+        selectedCategory: input.selectedCategory,
+        safetyFlagged: safety.safetyFlag,
+      });
+    } catch (error) {
+      aiFallbackReason = error instanceof Error ? error.name : 'UnknownError';
+    }
+  } else {
+    aiFallbackReason = 'AI_NOT_CONFIGURED';
+  }
+
+  const classification = mergeClassification(
+    deterministic,
+    aiClass,
+    safety,
+    input.selectedCategory,
+  );
+
+  // 4. Retrieve matching active services from the database — the only
   //    services a recommendation may ever reference.
   let retrieved = await prisma.supportService.findMany({
     where: { isActive: true, category: { in: classification.categories } },
@@ -67,22 +230,39 @@ export async function createSupportRequest(
     });
   }
 
-  // 4. Build the referral strictly from retrieved services.
-  const referral = buildReferral(
-    classification,
-    input.preferredContact,
-    retrieved,
-  );
+  // 5. AI referral (Task 2), grounded strictly in `retrieved`. Invalid
+  //    output throws inside recommendWithAi and is never persisted —
+  //    the deterministic referral takes over instead.
+  let aiReferral: AiReferral | null = null;
+  if (aiClass) {
+    try {
+      aiReferral = await recommendWithAi({
+        concernText: input.concernText,
+        preferredContact: input.preferredContact,
+        classificationSummary: aiClass.summary,
+        safetyFlagged: safety.requiresEmergencyMessage,
+        services: retrieved,
+      });
+    } catch (error) {
+      aiFallbackReason = error instanceof Error ? error.name : 'UnknownError';
+    }
+  }
+
+  const recommendationData = aiReferral
+    ? aiRecommendationData(aiReferral, safety)
+    : deterministicRecommendationData(classification, input, retrieved, safety);
 
   const status =
     safety.safetyFlag ||
     classification.emergencyFlagged ||
     classification.urgency === 'HIGH' ||
-    classification.urgency === 'CRITICAL'
+    classification.urgency === 'CRITICAL' ||
+    (aiClass?.requiresHumanReview ?? false) ||
+    (aiClass !== null && aiClass.confidence < 0.4)
       ? 'NEEDS_REVIEW'
       : 'COMPLETED';
 
-  // 5. Persist user, request and recommendation atomically.
+  // 6. Persist user, request and recommendation atomically.
   const request = await prisma.$transaction(async (tx) => {
     const user = await tx.user.upsert({
       where: { studentNumber: input.studentNumber },
@@ -110,31 +290,26 @@ export async function createSupportRequest(
         urgency: classification.urgency,
         emergencyFlagged: classification.emergencyFlagged,
         status,
-        recommendation: {
-          create: {
-            summary: referral.summary,
-            nextSteps: referral.nextSteps,
-            services: {
-              create: referral.services.map((entry) => ({
-                serviceId: entry.serviceId,
-                reason: entry.reason,
-                rank: entry.rank,
-              })),
-            },
-          },
-        },
+        recommendation: { create: recommendationData },
       },
       include: REQUEST_INCLUDE,
     });
   });
 
-  // Audit stores indicator IDs only — never matched or raw text.
+  // Audit stores indicator IDs and AI metadata only — never raw text,
+  // never the API key.
   await audit('REQUEST_CREATED', 'SupportRequest', request.id, {
     categories: classification.categories,
     urgency: classification.urgency,
     emergencyFlagged: classification.emergencyFlagged,
     safetyIndicators: safety.matchedIndicators.map((m) => m.id),
     status,
+    recommendationSource: recommendationData.source,
+    aiModel: recommendationData.aiModel,
+    promptVersion: recommendationData.promptVersion,
+    aiConfidence: aiClass?.confidence ?? null,
+    aiRequiresHumanReview: aiClass?.requiresHumanReview ?? null,
+    aiFallbackReason,
   });
 
   return { request, safety };

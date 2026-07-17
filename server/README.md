@@ -147,8 +147,30 @@ npm test
 - Every significant mutation writes an `AuditLog` row.
 - Secrets live only in `.env` (gitignored); `.env.example` documents the required variables.
 
+## AI layer (`src/ai/`)
+
+Two controlled OpenAI tasks run inside the existing pipeline — always AFTER the deterministic safety check, never instead of it:
+
+1. **Classification** (`classifyWithAi`) → `{ category, urgency, summary, supportNeeds, confidence, requiresHumanReview }`. It may refine categories and *raise* urgency, never lower the deterministic result. Low confidence (< 0.4) or `requiresHumanReview` forces `NEEDS_REVIEW`.
+2. **Referral** (`recommendWithAi`) → `{ primaryServiceId, reason, immediateSteps, documentsNeeded, alternativeServiceIds, appointmentGuidance, escalationMessage, disclaimer }`, grounded strictly in the services retrieved from PostgreSQL: an invented `primaryServiceId` fails validation (after one corrective retry) and invented alternative IDs are silently dropped. Prompts forbid diagnosis, treatment and outcome guarantees, and require stating when information is insufficient.
+
+Operational properties:
+
+- **Prompts are versioned files** (`src/ai/prompts/classification.v1.ts`, `referral.v1.ts`); each stored recommendation records `aiModel` + `promptVersion` (plus `source`: `ai-v1` or `deterministic-v1`).
+- **Structured output + Zod**: JSON mode, schema-validated; invalid output is never persisted as a successful recommendation.
+- **Timeout & retries**: per-request timeout (`AI_TIMEOUT_MS`, default 15 s) and SDK-level retries for transient failures (`maxRetries: 2`), plus one corrective retry for invalid output.
+- **Fallback**: if the key is unset, the API is unreachable, or output stays invalid, the deterministic pipeline produces the recommendation — students always get an answer, and the audit log records `aiFallbackReason`.
+- **Privacy**: the API key is never logged; production logs never contain concern text (only its length). Safety-flagged requests keep emergency-first output regardless of what the model returns (`applyEmergencyPriority`).
+
+After pulling this change, run the migration for the new recommendation fields:
+
+```bash
+npx prisma migrate dev --name recommendation_ai_fields
+```
+
+Tests (`npm test`) cover the safety layer plus the AI pipeline against a mocked OpenAI client (valid output, corrective retries, invented service IDs, missing disclaimer, transport failures, emergency priority).
+
 ## Not in this phase
 
-- OpenAI classification/generation (the deterministic pipeline in `classification.service.ts` is the drop-in point and remains as the fallback).
 - Authentication/authorisation for admin routes.
 - Frontend integration.

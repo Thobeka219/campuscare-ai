@@ -101,14 +101,20 @@ model SupportRequest {
 }
 
 model Recommendation {
-  id        String                  @id @default(cuid())
-  request   SupportRequest          @relation(fields: [requestId], references: [id], onDelete: Cascade)
-  requestId String                  @unique
-  summary   String
-  nextSteps String[]
-  source    String                  @default("deterministic-v1")
-  createdAt DateTime                @default(now())
-  services  RecommendationService[]
+  id                  String                  @id @default(cuid())
+  request             SupportRequest          @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  requestId           String                  @unique
+  summary             String
+  nextSteps           String[]
+  documentsNeeded     String[]                @default([])
+  appointmentGuidance String?
+  escalationMessage   String?
+  disclaimer          String?
+  source              String                  @default("deterministic-v1")
+  aiModel             String?
+  promptVersion       String?
+  createdAt           DateTime                @default(now())
+  services            RecommendationService[]
 
   @@map("recommendations")
 }

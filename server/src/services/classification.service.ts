@@ -15,7 +15,7 @@ import { getEmergencyMessage } from '../config/emergency';
  */
 
 /** Routes safety categories to the support categories that own them. */
-const SAFETY_TO_SUPPORT_CATEGORY: Record<SafetyCategory, Category> = {
+export const SAFETY_TO_SUPPORT_CATEGORY: Record<SafetyCategory, Category> = {
   SUICIDE: 'MENTAL_WELLNESS',
   SELF_HARM: 'MENTAL_WELLNESS',
   IMMEDIATE_DANGER: 'SAFETY_HARASSMENT',
