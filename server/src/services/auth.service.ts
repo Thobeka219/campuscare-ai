@@ -22,6 +22,7 @@ export interface SafeUser {
   studentNumber: string;
   campus: string;
   programme: string;
+  phone: string | null;
   role: Role;
 }
 
@@ -37,6 +38,7 @@ export function toSafeUser(user: UserRecord): SafeUser {
     studentNumber: user.studentNumber,
     campus: user.campus,
     programme: user.programme,
+    phone: user.phone ?? null,
     role: user.role,
   };
 }
@@ -74,6 +76,7 @@ export async function registerStudent(
       studentNumber: input.studentNumber,
       campus: input.campus,
       programme: input.programme,
+      phone: input.phone ?? null,
       passwordHash,
       // Registration NEVER creates administrators.
       role: 'STUDENT',

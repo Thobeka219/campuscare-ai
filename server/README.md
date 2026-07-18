@@ -183,4 +183,4 @@ Implemented: JWT in HTTP-only cookies (2 h, `SameSite=Lax` dev / `None; Secure` 
 | POST | `/auth/logout` | Clears the auth cookie |
 | GET | `/auth/me` | Current safe user profile |
 
-Access levels for the endpoint table above: services GET are public; service mutations and `/admin/*` require ADMIN; support-request routes require a signed-in user (owner-scoped). Setup additionally requires `JWT_SECRET` in `.env` (see `.env.example`).
+Access levels for the endpoint table above: services GET are public; service mutations and `/admin/*` require ADMIN; creating requests, feedback and history require STUDENT (`requireStudent` — admins receive 403); reading a single request requires a signed-in user and is owner-or-admin scoped. Setup additionally requires `JWT_SECRET` in `.env` (see `.env.example`).

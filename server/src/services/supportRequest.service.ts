@@ -29,7 +29,17 @@ import type {
 
 const REQUEST_INCLUDE = {
   user: {
-    select: { id: true, studentNumber: true, name: true, campus: true, programme: true },
+    // email/phone are follow-up contact details, visible only to the
+    // request owner and administrators (ownership enforced upstream).
+    select: {
+      id: true,
+      studentNumber: true,
+      name: true,
+      campus: true,
+      programme: true,
+      email: true,
+      phone: true,
+    },
   },
   recommendation: {
     include: {
@@ -171,11 +181,63 @@ export interface CreateSupportRequestResult {
   safety: SafetyAssessment;
 }
 
+export interface ContactResolution {
+  /** Number to save on the profile (when provided or already on file). */
+  phone: string | null;
+  /** Stored on the request for in-person follow-up only. */
+  availabilityNote: string | null;
+}
+
+/**
+ * Pure contact-detail resolution (exported for tests).
+ * - EMAIL: staff use the account email — nothing extra required.
+ * - PHONE: a number is required; the one typed on the form wins,
+ *   otherwise the profile number is reused.
+ * - IN_PERSON: campus comes from the profile; the availability note is
+ *   kept with the request.
+ */
+export function resolveContactDetails(
+  preferredContact: CreateSupportRequestInput['preferredContact'],
+  input: { phone?: string; availabilityNote?: string },
+  profile: { phone: string | null },
+): ContactResolution {
+  if (preferredContact === 'PHONE') {
+    const phone = input.phone ?? profile.phone;
+    if (!phone) {
+      throw ApiError.badRequest(
+        'Please provide a phone number so staff can call you back',
+        { fieldErrors: { phone: ['A phone number is required for phone contact'] } },
+      );
+    }
+    return { phone, availabilityNote: null };
+  }
+  if (preferredContact === 'IN_PERSON') {
+    return {
+      phone: input.phone ?? null,
+      availabilityNote: input.availabilityNote ?? null,
+    };
+  }
+  // EMAIL — the authenticated account email is used; never re-collected.
+  return { phone: input.phone ?? null, availabilityNote: null };
+}
+
 export async function createSupportRequest(
   input: CreateSupportRequestInput,
   /** Authenticated user id — never taken from the request body. */
   userId: string,
 ): Promise<CreateSupportRequestResult> {
+  // 0. Load the authenticated student's profile: identity, campus and
+  //    follow-up contact details all come from here, never the body.
+  const profile = await prisma.user.findUnique({ where: { id: userId } });
+  if (!profile) {
+    throw ApiError.notFound('User account not found');
+  }
+  const contact = resolveContactDetails(
+    input.preferredContact,
+    { phone: input.phone, availabilityNote: input.availabilityNote },
+    { phone: profile.phone },
+  );
+
   // 1. Deterministic safety classification — always first, before any
   //    AI request, and nothing downstream may lower its result.
   const safety = evaluateSafety(input.concernText);
@@ -265,8 +327,15 @@ export async function createSupportRequest(
       : 'COMPLETED';
 
   // 6. Persist request and recommendation atomically, linked to the
-  //    authenticated user.
+  //    authenticated user. A newly provided phone number is saved to
+  //    the profile so it can be reused next time.
   const request = await prisma.$transaction(async (tx) => {
+    if (contact.phone && contact.phone !== profile.phone) {
+      await tx.user.update({
+        where: { id: userId },
+        data: { phone: contact.phone },
+      });
+    }
     return tx.supportRequest.create({
       data: {
         userId,
@@ -274,6 +343,7 @@ export async function createSupportRequest(
         selectedCategory: input.selectedCategory,
         studentUrgency: input.studentUrgency,
         preferredContact: input.preferredContact,
+        availabilityNote: contact.availabilityNote,
         categories: classification.categories,
         urgency: classification.urgency,
         emergencyFlagged: classification.emergencyFlagged,

@@ -7,12 +7,16 @@ const ALL_URGENCIES: Urgency[] = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
 
 const ADMIN_REQUEST_INCLUDE = {
   user: {
+    // Includes follow-up contact details (email/phone) — this shape is
+    // served exclusively through requireAdmin routes.
     select: {
       id: true,
       studentNumber: true,
       name: true,
       campus: true,
       programme: true,
+      email: true,
+      phone: true,
     },
   },
   feedback: true,
@@ -23,12 +27,25 @@ export interface AdminRequestFilters {
   urgency?: Urgency;
 }
 
+/**
+ * Pure filter builder (exported for tests): an empty filter constrains
+ * NOTHING, so the All Requests view includes every status — REVIEWED
+ * and COMPLETED rows never disappear, they only leave the review queue
+ * (which passes { status: 'NEEDS_REVIEW' }).
+ */
+export function buildRequestWhere(filters: AdminRequestFilters): {
+  status?: RequestStatus;
+  urgency?: Urgency;
+} {
+  return {
+    ...(filters.status ? { status: filters.status } : {}),
+    ...(filters.urgency ? { urgency: filters.urgency } : {}),
+  };
+}
+
 export async function listRequests(filters: AdminRequestFilters) {
   return prisma.supportRequest.findMany({
-    where: {
-      ...(filters.status ? { status: filters.status } : {}),
-      ...(filters.urgency ? { urgency: filters.urgency } : {}),
-    },
+    where: buildRequestWhere(filters),
     orderBy: { createdAt: 'desc' },
     take: 50,
     include: ADMIN_REQUEST_INCLUDE,

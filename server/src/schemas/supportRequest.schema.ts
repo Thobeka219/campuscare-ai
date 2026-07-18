@@ -6,6 +6,19 @@ import {
 } from './common';
 
 /**
+ * Reasonable South African phone validation: accepts spaces, hyphens
+ * and brackets; normalises to digits (with optional +27 prefix).
+ */
+export const phoneSchema = z
+  .string()
+  .trim()
+  .transform((value) => value.replace(/[\s()-]/g, ''))
+  .refine((value) => /^(\+27\d{9}|0\d{9})$/.test(value), {
+    message:
+      'Please enter a valid South African phone number (e.g. 082 123 4567)',
+  });
+
+/**
  * Identity fields are NOT accepted here — the student's name, number,
  * campus and programme come from the authenticated user's profile.
  */
@@ -18,6 +31,11 @@ export const createSupportRequestSchema = z.object({
   selectedCategory: categorySchema.optional(),
   studentUrgency: urgencySchema,
   preferredContact: contactMethodSchema,
+  /** Required when preferredContact is PHONE and no number is on file;
+   *  enforced in the service, which can see the user's profile. */
+  phone: phoneSchema.optional(),
+  /** Optional availability hint for in-person follow-up. */
+  availabilityNote: z.string().trim().max(200).optional(),
   consent: z.literal(true, {
     errorMap: () => ({ message: 'Consent is required' }),
   }),

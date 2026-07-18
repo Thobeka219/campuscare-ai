@@ -108,3 +108,27 @@ export const requireAdmin: RequestHandler = (req, res, next) => {
     next();
   });
 };
+
+/**
+ * Student-only workflows (submitting concerns, personal history,
+ * feedback). Administrators review cases — they do not create them.
+ */
+export const requireStudent: RequestHandler = (req, res, next) => {
+  requireAuth(req, res, (error?: unknown) => {
+    if (error) {
+      next(error);
+      return;
+    }
+    if (req.user?.role !== 'STUDENT') {
+      next(
+        new ApiError(
+          403,
+          'This action is available to student accounts only',
+          'FORBIDDEN',
+        ),
+      );
+      return;
+    }
+    next();
+  });
+};

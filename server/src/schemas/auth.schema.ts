@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { phoneSchema } from './supportRequest.schema';
 
 export const passwordSchema = z
   .string()
@@ -17,6 +18,8 @@ export const registerSchema = z.object({
     .regex(/^[0-9]{7,10}$/, 'Student number must be 7–10 digits'),
   campus: z.string().trim().min(2).max(80),
   programme: z.string().trim().min(2).max(120),
+  /** Optional follow-up number, reusable for phone-contact requests. */
+  phone: phoneSchema.optional(),
   password: passwordSchema,
 });
 

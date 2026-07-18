@@ -52,7 +52,9 @@ export const getSupportRequest = asyncHandler(
 export const listUserSupportRequests = asyncHandler(
   async (req: Request, res: Response) => {
     const { userId } = userIdParamSchema.parse(req.params);
-    if (req.user!.role !== 'ADMIN' && userId !== req.user!.id) {
+    // requireStudent guards this route; a student may only list their
+    // own history (admins use /admin/requests).
+    if (userId !== req.user!.id) {
       throw new ApiError(
         403,
         'You may only view your own support requests',

@@ -5,7 +5,11 @@ import * as requestController from '../controllers/supportRequest.controller';
 import * as adminController from '../controllers/admin.controller';
 import { validateBody } from '../middleware/validate';
 import { submitLimiter } from '../middleware/rateLimiters';
-import { requireAdmin, requireAuth } from '../middleware/auth';
+import {
+  requireAdmin,
+  requireAuth,
+  requireStudent,
+} from '../middleware/auth';
 import { authRouter } from './auth.routes';
 import {
   createServiceSchema,
@@ -42,13 +46,16 @@ apiRouter.put(
 apiRouter.delete('/services/:id', requireAdmin, serviceController.deactivateService);
 
 // Support requests: identity comes from the session, never the body.
+// Creating requests and giving feedback are STUDENT-only workflows —
+// administrators review cases, they do not create them.
 apiRouter.post(
   '/support-requests',
-  requireAuth,
+  requireStudent,
   submitLimiter,
   validateBody(createSupportRequestSchema),
   requestController.createSupportRequest,
 );
+// Reading stays available to the owner AND admins (case review).
 apiRouter.get(
   '/support-requests/:id',
   requireAuth,
@@ -56,15 +63,16 @@ apiRouter.get(
 );
 apiRouter.post(
   '/support-requests/:id/feedback',
-  requireAuth,
+  requireStudent,
   validateBody(createFeedbackSchema),
   requestController.createFeedback,
 );
 
-// History: a student may only list their own requests.
+// History: a student may only list their own requests (admins use
+// /admin/requests instead).
 apiRouter.get(
   '/users/:userId/support-requests',
-  requireAuth,
+  requireStudent,
   requestController.listUserSupportRequests,
 );
 
