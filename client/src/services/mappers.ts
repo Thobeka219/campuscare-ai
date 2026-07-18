@@ -55,6 +55,8 @@ export interface ApiUser {
   name: string;
   campus: string;
   programme: string;
+  email?: string;
+  phone?: string | null;
 }
 
 export interface ApiFeedback {
@@ -73,6 +75,7 @@ export interface ApiSupportRequest {
   preferredContact: ContactMethod;
   categories: Category[];
   urgency: Urgency;
+  availabilityNote?: string | null;
   emergencyFlagged: boolean;
   status: RequestStatus;
   createdAt: string;
@@ -144,5 +147,8 @@ export function mapRequest(dto: ApiSupportRequest): ConcernRequest {
     status: dto.status,
     createdAt: dto.createdAt,
     feedback: dto.feedback ? mapFeedback(dto.feedback) : undefined,
+    studentEmail: dto.user?.email ?? undefined,
+    studentPhone: dto.user?.phone ?? undefined,
+    availabilityNote: dto.availabilityNote ?? undefined,
   };
 }

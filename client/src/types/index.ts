@@ -26,6 +26,7 @@ export interface User {
   studentNumber: string;
   campus: string;
   programme: string;
+  phone: string | null;
   role: Role;
 }
 
@@ -99,6 +100,10 @@ export interface ConcernRequest {
   status: RequestStatus;
   createdAt: string;
   feedback?: Feedback;
+  /** Follow-up contact details — present only on owner/admin reads. */
+  studentEmail?: string;
+  studentPhone?: string;
+  availabilityNote?: string;
 }
 
 export interface SubmissionResult {

@@ -40,11 +40,14 @@ export function FindSupport() {
       selectedCategory: '',
       studentUrgency: 'MEDIUM',
       preferredContact: 'EMAIL',
+      phone: user?.phone ?? '',
+      availabilityNote: '',
       consent: false,
     },
   });
 
   const concernText = watch('concernText');
+  const preferredContact = watch('preferredContact');
 
   const onSubmit = handleSubmit((values) => {
     // Guard against duplicate submissions (double-click, double-enter).
@@ -227,6 +230,76 @@ export function FindSupport() {
             {fieldError(
               'preferredContact-error',
               errors.preferredContact?.message,
+            )}
+
+            {preferredContact === 'EMAIL' && user && (
+              <p className="mt-3 rounded-lg bg-navy-50/70 px-3 py-2 text-sm leading-6 text-navy-700">
+                University staff may contact you at{' '}
+                <span className="font-semibold break-all">{user.email}</span> —
+                your account email, so you don't need to re-enter it.
+              </p>
+            )}
+
+            {preferredContact === 'PHONE' && (
+              <div className="mt-3">
+                <label htmlFor="contact-phone" className="label">
+                  Phone number for this follow-up
+                </label>
+                <input
+                  id="contact-phone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  placeholder="e.g. 082 123 4567"
+                  className={cn('input', errors.phone && 'input-error')}
+                  aria-invalid={Boolean(errors.phone)}
+                  aria-describedby={
+                    errors.phone ? 'contact-phone-error' : 'contact-phone-hint'
+                  }
+                  {...register('phone')}
+                />
+                <p
+                  id="contact-phone-hint"
+                  className="mt-1.5 text-xs leading-5 text-navy-500"
+                >
+                  Used only so support staff can call you back about this
+                  request. It is saved to your profile for next time.
+                </p>
+                {fieldError('contact-phone-error', errors.phone?.message)}
+              </div>
+            )}
+
+            {preferredContact === 'IN_PERSON' && user && (
+              <div className="mt-3 space-y-3">
+                <p className="rounded-lg bg-navy-50/70 px-3 py-2 text-sm leading-6 text-navy-700">
+                  We'll use your campus from your profile:{' '}
+                  <span className="font-semibold">{user.campus}</span>. The
+                  service will confirm any appointment with you — one is not
+                  booked automatically.
+                </p>
+                <div>
+                  <label htmlFor="availability-note" className="label">
+                    When are you usually available?{' '}
+                    <span className="font-normal text-navy-500">(optional)</span>
+                  </label>
+                  <input
+                    id="availability-note"
+                    type="text"
+                    maxLength={200}
+                    placeholder="e.g. weekday mornings before 11:00"
+                    className={cn(
+                      'input',
+                      errors.availabilityNote && 'input-error',
+                    )}
+                    aria-invalid={Boolean(errors.availabilityNote)}
+                    {...register('availabilityNote')}
+                  />
+                  {fieldError(
+                    'availability-note-error',
+                    errors.availabilityNote?.message,
+                  )}
+                </div>
+              </div>
             )}
           </div>
         </fieldset>

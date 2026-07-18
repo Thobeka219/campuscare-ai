@@ -71,7 +71,9 @@ The OpenAI key exists **only** on the server. Anything in `client/.env` ships to
 
 ## Authentication
 
-Roles: `STUDENT` (own requests, history, feedback) and `ADMIN` (dashboard, review queue, service management). Authorization is enforced in backend middleware — frontend route guards are UX only.
+Roles: `STUDENT` (submit concerns, own history, feedback) and `ADMIN` (dashboard with review queue + all-requests view, service management). Roles are exclusive: submitting concerns, history and feedback are student-only (`requireStudent` → admins get 403; the UI redirects admins to `/admin`), while admins retain read access to individual recommendations for case review.
+
+**Follow-up contact details:** Email contact uses the account email (never re-collected). Phone contact requires a valid SA number — typed once, saved to the profile (`User.phone`, nullable) and reused. In-person uses the profile campus plus an optional per-request availability note (`SupportRequest.availabilityNote`). These details are returned only on owner/admin reads, never logged, and never sent to the AI prompts. After pulling this change run the safe additive migration: `npx prisma migrate dev --name contact_fields` (nullable columns only — no reset, existing rows stay valid). Authorization is enforced in backend middleware — frontend route guards are UX only.
 
 **Flow:** register (students only — there is no public admin registration) or login → the API sets a short-lived (2 h) JWT in an **HTTP-only cookie** (`SameSite=Lax` in dev; `SameSite=None; Secure` in production for the Vercel↔Render cross-site setup). Tokens never touch localStorage. Every request sends the cookie (`credentials: 'include'`); logout clears it. Expired sessions return 401 and the UI redirects to login. Identity for submissions is derived server-side from the session — the request body carries no identity fields. Students receive 404 (not 403) for other students' request IDs, so IDs cannot be probed. Admin review actions are audited with the acting admin's ID.
 
@@ -116,7 +118,7 @@ Base: `{server}/api`. Responses: `{ "success": true, "data": … }` or `{ "succe
 | GET | `/users/:userId/support-requests` | Paginated history |
 | POST | `/support-requests/:id/feedback` | One-time feedback |
 | GET | `/admin/dashboard` | Totals, breakdowns, feedback averages |
-| GET | `/admin/requests` | Review queue (`?status=`, `?urgency=`) |
+| GET | `/admin/requests` | All requests, filterable (`?status=`, `?urgency=`) — powers both the review queue and the All Requests view |
 | PATCH | `/admin/requests/:id/review` | Mark reviewed |
 
 ## Testing
@@ -132,7 +134,9 @@ Automated (run in `server/`): `npm run typecheck && npm test` — 41 tests: safe
 - [ ] Refresh the page while signed in → session persists (cookie, not localStorage)
 - [ ] Wrong password AND unknown email → identical generic "Invalid email or password"
 - [ ] As a student: open `/admin` → access-denied page; another student's `/recommendation/<id>` URL → not-found error
-- [ ] Sign in as `admin@campuscare-demo.example` / `DemoAdmin1` → Admin appears in navbar; dashboard and review queue load
+- [ ] Sign in as `admin@campuscare-demo.example` / `DemoAdmin1` → Admin appears in navbar; Find Support / My Requests do NOT; opening `/find-support` directly redirects to `/admin`
+- [ ] Contact details: with Email selected the form shows your account email read-only; Phone requires a valid SA number (saved and pre-filled next time); In person confirms your campus and accepts an optional availability note — the admin cards then show the matching follow-up detail (email address / phone number / campus + availability)
+- [ ] Review queue explanation is visible; with the queue empty but reviewed High/Critical cases existing, the empty state points to All Requests rather than implying no urgent cases ever existed
 
 **Routing scenarios** — signed in as a student, submit each concern at `/find-support` and verify:
 
@@ -152,7 +156,8 @@ Automated (run in `server/`): `npm run typecheck && npm test` — 41 tests: safe
 - [ ] 14. Double-click submit → exactly one request created (button disabled + guard; 5/15 min rate limit)
 - [ ] 15. Invalid model output/service IDs → covered by automated tests; recommendation falls back, never saved invalid
 - [ ] Feedback: submit once ✓, second attempt rejected (409)
-- [ ] Admin: dashboard counts match Prisma Studio; mark-reviewed moves item out of queue
+- [ ] Admin: dashboard counts match Prisma Studio; the review queue shows only NEEDS_REVIEW cases; the **All Requests** section below it shows every submission (low/medium/completed included) with working filters (All / Needs review / Reviewed / Low / Medium / High / Critical) and an empty state for unmatched filters
+- [ ] Mark-reviewed moves the item out of the review queue but it stays in All Requests with status "Reviewed"
 - [ ] Mobile (≤390 px): all pages stack, no horizontal scroll, menus and buttons usable
 - [ ] Keyboard: tab through form/dialogs — visible focus rings, Escape closes dialog
 

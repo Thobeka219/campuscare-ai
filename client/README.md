@@ -29,9 +29,9 @@ Other commands: `npm run build` (typecheck + production build), `npm run preview
 | `/services` | Support services directory | public |
 | `/privacy-emergency` | Privacy & emergency information | public |
 | `/login`, `/register` | Sign in / student registration | public |
-| `/find-support` | Concern submission form | signed-in students |
-| `/recommendation/:id` | Recommendation + feedback | owner (or admin) |
-| `/history` | My requests | signed-in students |
+| `/find-support` | Concern submission form | students only (admins redirected to `/admin`) |
+| `/recommendation/:id` | Recommendation + feedback | owner (feedback) or admin (read) |
+| `/history` | My requests | students only |
 | `/admin`, `/admin/services` | Dashboard, review queue, service management | admins |
 
 ## Architecture

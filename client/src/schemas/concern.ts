@@ -32,9 +32,30 @@ export const concernFormSchema = z.object({
   selectedCategory: z.union([categorySchema, z.literal('')]),
   studentUrgency: urgencySchema,
   preferredContact: contactMethodSchema,
+  /** Required only when preferredContact is PHONE (see superRefine). */
+  phone: z.string().trim().max(20).optional(),
+  /** Optional availability hint, used for in-person follow-up. */
+  availabilityNote: z.string().trim().max(200).optional(),
   consent: z.boolean().refine((v) => v === true, {
     message: 'You must consent before we can process your request',
   }),
+}).superRefine((values, ctx) => {
+  if (values.preferredContact !== 'PHONE') return;
+  const cleaned = (values.phone ?? '').replace(/[\s()-]/g, '');
+  if (cleaned === '') {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['phone'],
+      message: 'Please provide a phone number so staff can call you back',
+    });
+  } else if (!/^(\+27\d{9}|0\d{9})$/.test(cleaned)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['phone'],
+      message:
+        'Please enter a valid South African phone number (e.g. 082 123 4567)',
+    });
+  }
 });
 
 /** Shape of the form as the student fills it in. */
@@ -53,6 +74,15 @@ export function toConcernPayload(values: ConcernFormValues): ConcernFormData {
   return {
     ...values,
     selectedCategory: values.selectedCategory || undefined,
+    // Contact extras travel only when relevant to the chosen method.
+    phone:
+      values.preferredContact === 'PHONE' && values.phone?.trim()
+        ? values.phone.trim()
+        : undefined,
+    availabilityNote:
+      values.preferredContact === 'IN_PERSON' && values.availabilityNote?.trim()
+        ? values.availabilityNote.trim()
+        : undefined,
     consent: true,
   };
 }

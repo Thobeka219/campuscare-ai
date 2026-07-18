@@ -43,6 +43,33 @@ function AccessDenied() {
 }
 
 /**
+ * Requires a signed-in STUDENT. Administrators landing on student-only
+ * workflows (Find Support, My Requests) are redirected to their
+ * dashboard — the backend additionally enforces this with 403s.
+ */
+export function StudentRoute() {
+  const { user, isLoading } = useAuth();
+  const location = useLocation();
+
+  if (isLoading) {
+    return <LoadingState label="Checking your session…" />;
+  }
+  if (!user) {
+    return (
+      <Navigate
+        to="/login"
+        state={{ from: location.pathname + location.search }}
+        replace
+      />
+    );
+  }
+  if (user.role !== 'STUDENT') {
+    return <Navigate to="/admin" replace />;
+  }
+  return <Outlet />;
+}
+
+/**
  * Requires the ADMIN role. Note: the real enforcement lives in the
  * backend middleware — this only provides a decent user experience.
  */

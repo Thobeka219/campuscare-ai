@@ -7,6 +7,7 @@ export interface RegisterInput {
   studentNumber: string;
   campus: string;
   programme: string;
+  phone?: string;
   password: string;
 }
 

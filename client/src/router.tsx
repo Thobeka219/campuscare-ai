@@ -1,6 +1,10 @@
 import { createBrowserRouter } from 'react-router-dom';
 import { Layout } from './components/Layout';
-import { AdminRoute, ProtectedRoute } from './components/ProtectedRoute';
+import {
+  AdminRoute,
+  ProtectedRoute,
+  StudentRoute,
+} from './components/ProtectedRoute';
 import { Landing } from './pages/Landing';
 import { FindSupport } from './pages/FindSupport';
 import { RecommendationResult } from './pages/RecommendationResult';
@@ -23,14 +27,22 @@ export const routes = [
       { path: '/login', element: <Login /> },
       { path: '/register', element: <Register /> },
       {
-        element: <ProtectedRoute />,
+        // Student-only workflows: admins are redirected to /admin.
+        element: <StudentRoute />,
         children: [
           { path: '/find-support', element: <FindSupport /> },
+          { path: '/history', element: <History /> },
+        ],
+      },
+      {
+        // Owner or admin (admins open recommendations for case review);
+        // the backend enforces ownership with 404s.
+        element: <ProtectedRoute />,
+        children: [
           {
             path: '/recommendation/:requestId',
             element: <RecommendationResult />,
           },
-          { path: '/history', element: <History /> },
         ],
       },
       {

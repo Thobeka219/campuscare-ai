@@ -29,6 +29,7 @@ const registerFormSchema = z
       .trim()
       .min(2, 'Please enter your programme')
       .max(120),
+    phone: z.string().trim().max(20).optional(),
     password: z
       .string()
       .min(8, 'Password must be at least 8 characters')
@@ -40,7 +41,18 @@ const registerFormSchema = z
   .refine((values) => values.password === values.confirmPassword, {
     message: 'Passwords do not match',
     path: ['confirmPassword'],
-  });
+  })
+  .refine(
+    (values) => {
+      const cleaned = (values.phone ?? '').replace(/[\s()-]/g, '');
+      return cleaned === '' || /^(\+27\d{9}|0\d{9})$/.test(cleaned);
+    },
+    {
+      message:
+        'Please enter a valid South African phone number (e.g. 082 123 4567)',
+      path: ['phone'],
+    },
+  );
 
 type RegisterFormValues = z.infer<typeof registerFormSchema>;
 
@@ -61,6 +73,7 @@ export function Register() {
       studentNumber: '',
       campus: '',
       programme: '',
+      phone: '',
       password: '',
       confirmPassword: '',
     },
@@ -75,6 +88,7 @@ export function Register() {
         studentNumber: values.studentNumber,
         campus: values.campus,
         programme: values.programme,
+        phone: values.phone?.trim() ? values.phone.trim() : undefined,
         password: values.password,
       });
       navigate('/find-support', { replace: true });
@@ -200,20 +214,46 @@ export function Register() {
           </div>
         </div>
 
-        <div>
-          <label htmlFor="reg-email" className="label">
-            Email
-          </label>
-          <input
-            id="reg-email"
-            type="email"
-            autoComplete="email"
-            className={cn('input', errors.email && 'input-error')}
-            aria-invalid={Boolean(errors.email)}
-            aria-describedby={errors.email ? 'reg-email-error' : undefined}
-            {...register('email')}
-          />
-          {fieldError('reg-email-error', errors.email?.message)}
+        <div className="grid gap-5 sm:grid-cols-2">
+          <div>
+            <label htmlFor="reg-email" className="label">
+              Email
+            </label>
+            <input
+              id="reg-email"
+              type="email"
+              autoComplete="email"
+              className={cn('input', errors.email && 'input-error')}
+              aria-invalid={Boolean(errors.email)}
+              aria-describedby={errors.email ? 'reg-email-error' : undefined}
+              {...register('email')}
+            />
+            {fieldError('reg-email-error', errors.email?.message)}
+          </div>
+
+          <div>
+            <label htmlFor="reg-phone" className="label">
+              Phone number{' '}
+              <span className="font-normal text-navy-500">(optional)</span>
+            </label>
+            <input
+              id="reg-phone"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              placeholder="e.g. 082 123 4567"
+              className={cn('input', errors.phone && 'input-error')}
+              aria-invalid={Boolean(errors.phone)}
+              aria-describedby={
+                errors.phone ? 'reg-phone-error' : 'reg-phone-hint'
+              }
+              {...register('phone')}
+            />
+            <p id="reg-phone-hint" className="mt-1.5 text-xs text-navy-500">
+              Only used when you ask support staff to call you back.
+            </p>
+            {fieldError('reg-phone-error', errors.phone?.message)}
+          </div>
         </div>
 
         <div className="grid gap-5 sm:grid-cols-2">

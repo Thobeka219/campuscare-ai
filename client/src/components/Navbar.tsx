@@ -29,9 +29,11 @@ export function Navbar() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
+  // Find Support / My Requests are student workflows — hidden from
+  // administrators (and enforced by backend role checks regardless).
   const links: NavItem[] = [
     PUBLIC_LINKS[0],
-    ...(user ? STUDENT_LINKS : []),
+    ...(user?.role === 'STUDENT' ? STUDENT_LINKS : []),
     ...PUBLIC_LINKS.slice(1),
   ];
 
