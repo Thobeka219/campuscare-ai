@@ -2,7 +2,7 @@
   "name": "campuscare-ai-server",
   "private": true,
   "version": "1.0.0",
-  "description": "CampusCare AI backend — student wellness and support routing API",
+  "description": "CampusCare AI backend \u2014 student wellness and support routing API",
   "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",
@@ -16,7 +16,8 @@
     "prisma:studio": "prisma studio",
     "db:seed": "tsx prisma/seed.ts",
     "auth:prepare-migration": "node prisma/scripts/prepare-auth-migration.mjs",
-    "db:seed-demo-accounts": "tsx prisma/scripts/seedDemoAccounts.ts"
+    "db:seed-demo-accounts": "tsx prisma/scripts/seedDemoAccounts.ts",
+    "db:seed-support-services": "tsx prisma/scripts/seedSupportServices.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

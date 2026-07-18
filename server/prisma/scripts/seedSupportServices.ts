@@ -1,0 +1,268 @@
+/**
+ * Non-destructive support-service seeder: UPSERTS the 18 fictional
+ * demonstration services (matched by name) without touching users,
+ * support requests, recommendations, feedback or audit logs. Safe to
+ * run against a production database, and idempotent — running it any
+ * number of times never creates duplicates.
+ *
+ * Run:  npm run db:seed-support-services
+ *
+ * ALL DATA BELOW IS FICTIONAL DEMONSTRATION DATA. Email/URL domains use
+ * the reserved `.example` TLD and phone numbers are non-dialable
+ * placeholders. Replace with real services via the admin UI.
+ */
+import { PrismaClient, Category } from '@prisma/client';
+
+const prisma = new PrismaClient();
+
+const DEMO_LABEL =
+  ' [Fictional demonstration service — not a real university contact.]';
+
+interface SeedService {
+  name: string;
+  category: Category;
+  description: string;
+  contactEmail: string;
+  phone: string;
+  location: string;
+  url?: string;
+  hours: string;
+}
+
+const services: SeedService[] = [
+  {
+    name: 'Centre for Academic Excellence',
+    category: 'ACADEMIC',
+    description:
+      'One-on-one tutoring, supplemental instruction and study-skills workshops for all undergraduate modules.',
+    contactEmail: 'academic.support@campuscare-demo.example',
+    phone: '010 000 0101',
+    location: 'Library Building, Level 2, Main Campus',
+    url: 'https://campuscare-demo.example/academic-excellence',
+    hours: 'Mon–Fri 08:00–16:30',
+  },
+  {
+    name: 'Writing & Language Centre',
+    category: 'ACADEMIC',
+    description:
+      'Support with academic writing, referencing, assignment structure and English language development.',
+    contactEmail: 'writing.centre@campuscare-demo.example',
+    phone: '010 000 0102',
+    location: 'Humanities Block C, Room 114, Main Campus',
+    hours: 'Mon–Fri 09:00–16:00',
+  },
+  {
+    name: 'Financial Aid & Bursaries Office',
+    category: 'FINANCIAL',
+    description:
+      'Student funding administration, bursary applications, fee payment plans and emergency financial assistance.',
+    contactEmail: 'financial.aid@campuscare-demo.example',
+    phone: '010 000 0201',
+    location: 'Administration Building, Ground Floor, Main Campus',
+    url: 'https://campuscare-demo.example/financial-aid',
+    hours: 'Mon–Fri 08:00–15:30',
+  },
+  {
+    name: 'Student Hardship Fund',
+    category: 'FINANCIAL',
+    description:
+      'Short-term emergency funding for registered students facing unexpected financial crises.',
+    contactEmail: 'hardship.fund@campuscare-demo.example',
+    phone: '010 000 0202',
+    location: 'Student Affairs Office, City Campus',
+    hours: 'Mon–Thu 09:00–15:00',
+  },
+  {
+    name: 'Student Counselling & Wellness Centre',
+    category: 'MENTAL_WELLNESS',
+    description:
+      'Free, confidential counselling with registered psychologists, group therapy and wellness programmes.',
+    contactEmail: 'counselling@campuscare-demo.example',
+    phone: '010 000 0301',
+    location: 'Student Centre, Level 1, Main Campus',
+    url: 'https://campuscare-demo.example/counselling',
+    hours: 'Mon–Fri 08:00–16:30 (24/7 crisis line)',
+  },
+  {
+    name: '24-Hour Student Crisis Line',
+    category: 'MENTAL_WELLNESS',
+    description:
+      'Round-the-clock telephonic support for students in emotional distress.',
+    contactEmail: 'crisis.line@campuscare-demo.example',
+    phone: '010 000 0302',
+    location: 'Telephonic — all campuses',
+    hours: '24 hours, 7 days a week',
+  },
+  {
+    name: 'Disability Rights Unit',
+    category: 'DISABILITY',
+    description:
+      'Assessment concessions, assistive technology, accessible study material and campus accessibility support.',
+    contactEmail: 'disability.unit@campuscare-demo.example',
+    phone: '010 000 0401',
+    location: 'Student Centre, Ground Floor, Main Campus',
+    url: 'https://campuscare-demo.example/disability-unit',
+    hours: 'Mon–Fri 08:00–16:00',
+  },
+  {
+    name: 'Student Housing & Residence Life',
+    category: 'ACCOMMODATION',
+    description:
+      'Residence applications, placements, room disputes and accredited private accommodation listings.',
+    contactEmail: 'housing@campuscare-demo.example',
+    phone: '010 000 0501',
+    location: 'Residence Administration Building, Main Campus',
+    url: 'https://campuscare-demo.example/housing',
+    hours: 'Mon–Fri 08:00–16:00',
+  },
+  {
+    name: 'Off-Campus Accommodation Office',
+    category: 'ACCOMMODATION',
+    description:
+      'Verified off-campus housing lists, lease advice and landlord dispute mediation for students.',
+    contactEmail: 'offcampus.housing@campuscare-demo.example',
+    phone: '010 000 0502',
+    location: 'Student Affairs Office, City Campus',
+    hours: 'Mon–Fri 09:00–15:30',
+  },
+  {
+    name: 'Student Nutrition Programme',
+    category: 'FOOD_INSECURITY',
+    description:
+      'Daily meal vouchers, food parcels and dignified access to nutrition support for students in need.',
+    contactEmail: 'nutrition@campuscare-demo.example',
+    phone: '010 000 0601',
+    location: 'Student Centre, Level 2, Main Campus',
+    hours: 'Mon–Fri 08:30–15:00',
+  },
+  {
+    name: 'Careers & Employability Centre',
+    category: 'CAREER_WIL',
+    description:
+      'CV reviews, interview coaching, graduate recruitment programmes and career fairs.',
+    contactEmail: 'careers@campuscare-demo.example',
+    phone: '010 000 0701',
+    location: 'Commerce Building, Level 3, Main Campus',
+    url: 'https://campuscare-demo.example/careers',
+    hours: 'Mon–Fri 08:00–16:30',
+  },
+  {
+    name: 'Work-Integrated Learning Office',
+    category: 'CAREER_WIL',
+    description:
+      'Placements for compulsory workplace learning, internship agreements and employer liaison.',
+    contactEmail: 'wil.office@campuscare-demo.example',
+    phone: '010 000 0702',
+    location: 'Engineering Building, Room 210, Main Campus',
+    hours: 'Mon–Fri 08:30–16:00',
+  },
+  {
+    name: 'Registration & Enrolment Services',
+    category: 'REGISTRATION',
+    description:
+      'Registration queries, module additions and cancellations, timetable clashes and registration blocks.',
+    contactEmail: 'registration@campuscare-demo.example',
+    phone: '010 000 0801',
+    location: 'Administration Building, Level 1, Main Campus',
+    url: 'https://campuscare-demo.example/registration',
+    hours: 'Mon–Fri 08:00–16:00',
+  },
+  {
+    name: 'ICT Student Service Desk',
+    category: 'TECH_LMS',
+    description:
+      'Password resets, student email, Wi-Fi access, device support and computer lab assistance.',
+    contactEmail: 'ict.helpdesk@campuscare-demo.example',
+    phone: '010 000 0901',
+    location: 'ICT Building, Ground Floor, Main Campus',
+    url: 'https://campuscare-demo.example/ict-help',
+    hours: 'Mon–Fri 07:30–18:00',
+  },
+  {
+    name: 'Learning Management System Helpdesk',
+    category: 'TECH_LMS',
+    description:
+      'Support with the online learning platform: access, submissions, online assessments and course content.',
+    contactEmail: 'lms.helpdesk@campuscare-demo.example',
+    phone: '010 000 0902',
+    location: 'Online and Library Building, Level 3',
+    hours: 'Mon–Fri 08:00–20:00, Sat 09:00–13:00',
+  },
+  {
+    name: 'Campus Protection Services',
+    category: 'SAFETY_HARASSMENT',
+    description:
+      '24-hour campus security, incident reporting, safe-walk escorts and emergency response.',
+    contactEmail: 'protection@campuscare-demo.example',
+    phone: '010 000 1001',
+    location: 'Security Hub, Main Gate, all campuses',
+    hours: '24 hours, 7 days a week',
+  },
+  {
+    name: 'Gender Equity & Anti-Harassment Office',
+    category: 'SAFETY_HARASSMENT',
+    description:
+      'Confidential reporting and support for harassment, discrimination and gender-based violence.',
+    contactEmail: 'gender.equity@campuscare-demo.example',
+    phone: '010 000 1002',
+    location: 'Student Centre, Level 3, Main Campus',
+    url: 'https://campuscare-demo.example/gender-equity',
+    hours: 'Mon–Fri 08:00–16:30 (after-hours via crisis line)',
+  },
+  {
+    name: 'Student Affairs General Helpdesk',
+    category: 'OTHER',
+    description:
+      'First point of contact for any student query — connects students with the right office.',
+    contactEmail: 'student.affairs@campuscare-demo.example',
+    phone: '010 000 1101',
+    location: 'Student Centre, Ground Floor, Main Campus',
+    hours: 'Mon–Fri 08:00–16:30',
+  },
+];
+
+async function main() {
+  let created = 0;
+  let updated = 0;
+
+  for (const service of services) {
+    const data = {
+      ...service,
+      url: service.url ?? null,
+      description: service.description + DEMO_LABEL,
+      isActive: true,
+    };
+
+    // Service names are the stable identifier for demo data; matching
+    // by name keeps the script idempotent (no duplicates, ever).
+    const existing = await prisma.supportService.findFirst({
+      where: { name: service.name },
+    });
+
+    if (existing) {
+      await prisma.supportService.update({
+        where: { id: existing.id },
+        data,
+      });
+      updated += 1;
+      console.log(`Updated: ${service.name}`);
+    } else {
+      await prisma.supportService.create({ data });
+      created += 1;
+      console.log(`Created: ${service.name}`);
+    }
+  }
+
+  console.log(
+    `Done — ${created} created, ${updated} updated. No users, requests, recommendations or audit logs were touched.`,
+  );
+}
+
+main()
+  .catch((error) => {
+    console.error(error);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });
